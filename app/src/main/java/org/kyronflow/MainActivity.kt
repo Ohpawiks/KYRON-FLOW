@@ -39,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -184,7 +185,7 @@ private fun KyronFlowHome() {
                     if (generatedFrame != null) {
                         Image(
                             bitmap = generatedFrame!!.bitmap.asImageBitmap(),
-                            contentDescription = "Generated motion-compensated midpoint frame",
+                            contentDescription = "Generated motion-compensated intermediate frame",
                             modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Fit
                         )
@@ -340,7 +341,7 @@ private fun KyronFlowHome() {
                                     generatedFrame?.bitmap?.recycle()
                                     generatedFrame = result
                                     processingMessage =
-                                        "Created ${result.processingWidth} × ${result.processingHeight} midpoint from ${result.firstFrameTimeMs}–${result.secondFrameTimeMs} ms"
+                                        "Created ${result.processingWidth} × ${result.processingHeight} intermediate frame from ${result.firstFrameTimeMs}–${result.secondFrameTimeMs} ms"
                                 } else {
                                     result.bitmap.recycle()
                                 }
@@ -368,7 +369,7 @@ private fun KyronFlowHome() {
                     )
                 ) {
                     Text(
-                        if (isGenerating) "GENERATING MID-FRAME…" else "GENERATE MID-FRAME",
+                        if (isGenerating) "GENERATING FRAME…" else "GENERATE INTERMEDIATE FRAME",
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.8.sp
                     )
