@@ -3,6 +3,8 @@ package org.kyronflow
 import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.net.Uri
 import android.os.Build
 import kotlinx.coroutines.Dispatchers
@@ -31,12 +33,15 @@ internal object VideoInterpolationProcessor {
         context: Context,
         uri: Uri,
         requestedTimeMs: Long,
-        frameIntervalMs: Long = DEFAULT_FRAME_INTERVAL_MS,
+        frameIntervalMs: Long? = null,
         maxDimension: Int = MAX_PROCESSING_DIMENSION
     ): Result = withContext(Dispatchers.IO) {
-        require(frameIntervalMs in 1L..1_000L) { "Frame interval must be between 1 and 1000 ms" }
+        require(frameIntervalMs == null || frameIntervalMs in 1L..1_000L) {
+            "Frame interval must be between 1 and 1000 ms"
+        }
         require(maxDimension in 64..1280) { "Processing dimension must be between 64 and 1280 pixels" }
 
+        val effectiveFrameIntervalMs = frameIntervalMs ?: detectFrameIntervalMs(context, uri)
         val retriever = MediaMetadataRetriever()
         var firstBitmap: Bitmap? = null
         var secondBitmap: Bitmap? = null
@@ -46,15 +51,15 @@ internal object VideoInterpolationProcessor {
             val durationMs = retriever.extractMetadata(
                 MediaMetadataRetriever.METADATA_KEY_DURATION
             )?.toLongOrNull()?.coerceAtLeast(0L)
-            val safeLatestStart = Long.MAX_VALUE / 1_000L - frameIntervalMs
+            val safeLatestStart = Long.MAX_VALUE / 1_000L - effectiveFrameIntervalMs
             val requestedStart = requestedTimeMs.coerceIn(0L, safeLatestStart)
             val firstTimeMs = if (durationMs != null && durationMs > 0L) {
-                requestedStart.coerceAtMost((durationMs - frameIntervalMs).coerceAtLeast(0L))
+                requestedStart.coerceAtMost((durationMs - effectiveFrameIntervalMs).coerceAtLeast(0L))
             } else {
                 requestedStart
             }
             val secondTimeMs = if (durationMs != null && durationMs > 0L) {
-                (firstTimeMs + frameIntervalMs).coerceAtMost(durationMs)
+                (firstTimeMs + effectiveFrameIntervalMs).coerceAtMost(durationMs)
             } else {
                 firstTimeMs + frameIntervalMs
             }
@@ -141,6 +146,30 @@ internal object VideoInterpolationProcessor {
         }
     }
 
+
+    private fun detectFrameIntervalMs(context: Context, uri: Uri): Long {
+        val extractor = MediaExtractor()
+        return try {
+            extractor.setDataSource(context, uri, null)
+            var frameRate: Int? = null
+            for (trackIndex in 0 until extractor.trackCount) {
+                val format = extractor.getTrackFormat(trackIndex)
+                val mime = runCatching { format.getString(MediaFormat.KEY_MIME) }.getOrNull()
+                if (mime?.startsWith("video/") == true) {
+                    frameRate = runCatching {
+                        format.getInteger(MediaFormat.KEY_FRAME_RATE)
+                    }.getOrNull()
+                    if (frameRate != null) break
+                }
+            }
+            VideoFrameTiming.intervalMillis(frameRate)
+        } catch (_: Exception) {
+            VideoFrameTiming.intervalMillis(null)
+        } finally {
+            extractor.release()
+        }
+    }
+
     private fun decodeFrame(
         retriever: MediaMetadataRetriever,
         timeUs: Long,
@@ -183,7 +212,6 @@ internal object VideoInterpolationProcessor {
         return argb
     }
 
-    private const val DEFAULT_FRAME_INTERVAL_MS = 33L
     private const val MAX_PROCESSING_DIMENSION = 480
     private const val DEFAULT_BLOCK_SIZE = 8
     private const val DEFAULT_SEARCH_RADIUS = 4
