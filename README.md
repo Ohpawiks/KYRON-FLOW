@@ -2,9 +2,9 @@
 
 A mobile-first video motion studio for Android.
 
-KYRON FLOW is being built as a native Android application with Kotlin, Jetpack Compose, and AndroidX Media3. The original Kivy screen was a visual prototype; the native project under app/ is now the active application.
+KYRON FLOW is a native Android application built with Kotlin, Jetpack Compose, and AndroidX Media3. The original Kivy screen was a visual prototype; the native project under app/ is the active application.
 
-## Current build: 0.3.0 — Native playback + motion inspection
+## Current build: 0.4.0 — Playback timeline
 
 Working in this milestone:
 - Import a video through Android's system document picker.
@@ -12,15 +12,18 @@ Working in this milestone:
 - Restore the selected clip and preview rate when Android recreates the activity.
 - Preview and play the selected clip with Media3 ExoPlayer.
 - Inspect movement at 0.25×, 0.5×, 1×, and 2× preview playback speeds.
+- Scrub across the clip timeline.
+- Play/pause and seek backward or forward by one second.
 - Read basic clip metadata (duration and resolution).
-- Run unit tests for the duration formatter.
+- Unit tests for duration formatting and bounded timeline seeking.
 
 Not implemented yet:
+- Frame-accurate stepping.
 - Frame interpolation / optical-flow frame generation.
 - Motion-blur processing.
-- Render queue and video export.
+- Trim-range export, render queue, and video export.
 
-Preview speed only changes how the source clip is played in the monitor. It does not generate new frames or change the exported video. The processing features above remain planned until a real frame-processing and export pipeline is implemented.
+Timeline seeking currently uses Media3's seek API and is intended for clip navigation, not frame-accurate editing. Preview speed only changes playback in the monitor; it does not generate new frames or alter exported video.
 
 ## Tech stack
 - Kotlin
@@ -42,10 +45,11 @@ GitHub Actions builds the debug APK and uploads it as a workflow artifact on pus
 - archive/kivy-prototype/ — original Kivy mockup, retained for reference
 
 ## Roadmap
-1. Native import and playback foundation.
+1. Import, playback, and navigation foundation.
 2. Frame analysis and a measurable interpolation prototype.
-3. Motion-blur processing controls.
-4. Export pipeline with progress, cancellation, and output validation.
-5. Device testing and performance tuning.
+3. Frame-accurate navigation and trim-range editing.
+4. Motion-blur processing controls.
+5. Export pipeline with progress, cancellation, and output validation.
+6. Device testing and performance tuning.
 
 The processing roadmap will be implemented and tested as real video operations before being presented as finished features.
