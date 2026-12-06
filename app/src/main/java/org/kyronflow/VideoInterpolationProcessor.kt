@@ -111,7 +111,7 @@ internal object VideoInterpolationProcessor {
                 firstFrame.getPixels(firstPixels, 0, width, 0, 0, width, height)
                 secondFrame.getPixels(secondPixels, 0, width, 0, 0, width, height)
 
-                val motion = BlockMotionEstimator.estimate(
+                val motion = BlockMotionEstimator.estimateBidirectional(
                     first = firstPixels,
                     second = secondPixels,
                     width = width,
