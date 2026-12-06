@@ -45,7 +45,7 @@ class BlockMotionEstimatorTest {
         assertEquals(2, field.columns)
         assertEquals(2, field.rows)
         assertEquals(4, field.vectors.size)
-        assertEquals(8, field.vectors[0].blockX)
+        assertEquals(8, field.vectors[1].blockX)
         assertEquals(8, field.vectors[2].blockY)
     }
 
