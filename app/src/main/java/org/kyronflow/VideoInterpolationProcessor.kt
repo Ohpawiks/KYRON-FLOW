@@ -101,30 +101,32 @@ internal object VideoInterpolationProcessor {
 
             val width = firstFrame.width
             val height = firstFrame.height
-            val pixelCount = width * height
-            val firstPixels = IntArray(pixelCount)
-            val secondPixels = IntArray(pixelCount)
-            firstFrame.getPixels(firstPixels, 0, width, 0, 0, width, height)
-            secondFrame.getPixels(secondPixels, 0, width, 0, 0, width, height)
+            val interpolatedPixels = withContext(Dispatchers.Default) {
+                val pixelCount = width * height
+                val firstPixels = IntArray(pixelCount)
+                val secondPixels = IntArray(pixelCount)
+                firstFrame.getPixels(firstPixels, 0, width, 0, 0, width, height)
+                secondFrame.getPixels(secondPixels, 0, width, 0, 0, width, height)
 
-            val motion = BlockMotionEstimator.estimate(
-                first = firstPixels,
-                second = secondPixels,
-                width = width,
-                height = height,
-                blockSize = DEFAULT_BLOCK_SIZE,
-                searchRadius = DEFAULT_SEARCH_RADIUS
-            )
-            val interpolatedPixels = MotionCompensatedFrameInterpolator.interpolate(
-                first = firstPixels,
-                second = secondPixels,
-                motionField = motion,
-                timestamp = VideoFrameTiming.interpolationFraction(
-                    requestedTimeMs = requestedTimeMs,
-                    firstFrameTimeMs = firstTimeMs,
-                    secondFrameTimeMs = secondTimeMs
+                val motion = BlockMotionEstimator.estimate(
+                    first = firstPixels,
+                    second = secondPixels,
+                    width = width,
+                    height = height,
+                    blockSize = DEFAULT_BLOCK_SIZE,
+                    searchRadius = DEFAULT_SEARCH_RADIUS
                 )
-            )
+                MotionCompensatedFrameInterpolator.interpolate(
+                    first = firstPixels,
+                    second = secondPixels,
+                    motionField = motion,
+                    timestamp = VideoFrameTiming.interpolationFraction(
+                        requestedTimeMs = requestedTimeMs,
+                        firstFrameTimeMs = firstTimeMs,
+                        secondFrameTimeMs = secondTimeMs
+                    )
+                )
+            }
 
             val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             output.setPixels(interpolatedPixels, 0, width, 0, 0, width, height)
