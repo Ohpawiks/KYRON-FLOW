@@ -37,8 +37,8 @@ internal object MotionCompensatedFrameInterpolator {
         }
         require(motionField.blockSize > 0) { "Motion field block size must be positive" }
 
-        val expectedColumns = (width + motionField.blockSize - 1) / motionField.blockSize
-        val expectedRows = (height + motionField.blockSize - 1) / motionField.blockSize
+        val expectedColumns = (width - 1) / motionField.blockSize + 1
+        val expectedRows = (height - 1) / motionField.blockSize + 1
         require(motionField.columns == expectedColumns && motionField.rows == expectedRows) {
             "Motion field grid dimensions are inconsistent"
         }
