@@ -111,7 +111,7 @@ internal object VideoInterpolationProcessor {
                 firstFrame.getPixels(firstPixels, 0, width, 0, 0, width, height)
                 secondFrame.getPixels(secondPixels, 0, width, 0, 0, width, height)
 
-                val motion = BlockMotionEstimator.estimateMultiScaleBidirectional(
+                val motion = BlockMotionEstimator.estimateMultiScaleBidirectionalPair(
                     first = firstPixels,
                     second = secondPixels,
                     width = width,
@@ -123,8 +123,9 @@ internal object VideoInterpolationProcessor {
                 MotionCompensatedFrameInterpolator.interpolate(
                     first = firstPixels,
                     second = secondPixels,
-                    motionField = motion,
-                    timestamp = fraction
+                    motionField = motion.forward,
+                    timestamp = fraction,
+                    backwardMotionField = motion.backward
                 )
             }
 
