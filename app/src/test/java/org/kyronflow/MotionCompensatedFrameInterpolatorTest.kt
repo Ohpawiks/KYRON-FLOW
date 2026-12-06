@@ -130,6 +130,48 @@ class MotionCompensatedFrameInterpolatorTest {
         assertEquals(0xFF646464.toInt(), output[8])
     }
 
+
+    @Test
+    fun usesIndependentBackwardMotionWhenWarpingSecondSourceFrame() {
+        val first = grayscale(0, 0, 200, 0, 0)
+        val second = grayscale(0, 0, 0, 0, 200)
+        val forward = constantField(
+            width = 5, height = 1, blockSize = 5, dx = 2, dy = 0
+        )
+        val stationaryBackward = constantField(
+            width = 5, height = 1, blockSize = 5, dx = 0, dy = 0
+        )
+
+        val output = MotionCompensatedFrameInterpolator.interpolate(
+            first = first,
+            second = second,
+            motionField = forward,
+            timestamp = 0.5f,
+            backwardMotionField = stationaryBackward
+        )
+
+        // The first warp samples the moving bright pixel, while the independently
+        // measured stationary backward field samples a dark pixel in frame two.
+        assertEquals(0xFF646464.toInt(), output[3])
+    }
+
+    @Test
+    fun rejectsBackwardMotionFieldWithDifferentGeometry() {
+        val first = grayscale(0, 0, 0, 0)
+        val forward = constantField(width = 2, height = 2, blockSize = 2, dx = 0, dy = 0)
+        val backward = constantField(width = 4, height = 1, blockSize = 2, dx = 0, dy = 0)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            MotionCompensatedFrameInterpolator.interpolate(
+                first = first,
+                second = first,
+                motionField = forward,
+                timestamp = 0.5f,
+                backwardMotionField = backward
+            )
+        }
+    }
+
     private fun grayscale(vararg values: Int): IntArray =
         IntArray(values.size) { index ->
             val value = values[index]
