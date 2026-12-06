@@ -5,15 +5,16 @@ import kotlin.math.exp
 import kotlin.math.roundToInt
 
 /**
- * Estimates coarse, integer-pixel motion between two same-sized ARGB frames.
+ * Estimates block motion between two same-sized ARGB frames.
  *
- * Each source block searches a bounded window in the second frame. Matching uses
- * sum of absolute luminance differences (SAD). Vectors point from the block's
- * source position toward its best match in the second frame.
+ * Each source block searches a bounded integer-pixel window using sum of absolute
+ * luminance differences (SAD), then fits a small parabola around the best match
+ * to estimate a fractional-pixel offset. Vectors point from the source block toward
+ * its best match in the second frame.
  *
- * This CPU baseline is not dense optical flow, sub-pixel estimation, or occlusion
- * handling. Callers should consider estimating motion on reduced-resolution frames
- * for long or high-resolution clips.
+ * This CPU baseline is not dense optical flow or a complete occlusion model.
+ * Callers should estimate motion on reduced-resolution frames for long or
+ * high-resolution clips.
  */
 internal object BlockMotionEstimator {
 
@@ -23,8 +24,12 @@ internal object BlockMotionEstimator {
         val dx: Int,
         val dy: Int,
         val meanAbsoluteError: Float,
-        /** Reliability in 0..1 from match uniqueness and photometric fit. */
-        val confidence: Float = 1f
+        /** Reliability in 0..1 from match uniqueness, photometric fit, and consistency. */
+        val confidence: Float = 1f,
+        /** Fractional-pixel horizontal displacement after local SAD curve fitting. */
+        val refinedDx: Float = dx.toFloat(),
+        /** Fractional-pixel vertical displacement after local SAD curve fitting. */
+        val refinedDy: Float = dy.toFloat()
     )
 
     data class MotionField(
@@ -108,6 +113,41 @@ internal object BlockMotionEstimator {
                     }
                 }
 
+                // Refine each axis independently with a parabolic fit to the
+                // SAD costs immediately around the integer best match. The
+                // offset is bounded to half a pixel so it cannot jump to a
+                // neighbouring integer candidate.
+                val refinedDx = if (bestDx > minDx && bestDx < maxDx) {
+                    val minus = calculateSad(
+                        firstLuma, secondLuma, width,
+                        blockX, blockY, blockWidth, blockHeight,
+                        bestDx - 1, bestDy
+                    )
+                    val plus = calculateSad(
+                        firstLuma, secondLuma, width,
+                        blockX, blockY, blockWidth, blockHeight,
+                        bestDx + 1, bestDy
+                    )
+                    bestDx + parabolicOffset(minus, bestSad, plus)
+                } else {
+                    bestDx.toFloat()
+                }
+                val refinedDy = if (bestDy > minDy && bestDy < maxDy) {
+                    val minus = calculateSad(
+                        firstLuma, secondLuma, width,
+                        blockX, blockY, blockWidth, blockHeight,
+                        bestDx, bestDy - 1
+                    )
+                    val plus = calculateSad(
+                        firstLuma, secondLuma, width,
+                        blockX, blockY, blockWidth, blockHeight,
+                        bestDx, bestDy + 1
+                    )
+                    bestDy + parabolicOffset(minus, bestSad, plus)
+                } else {
+                    bestDy.toFloat()
+                }
+
                 val pixelCountInBlock = blockWidth * blockHeight
                 val meanError = bestSad.toFloat() / pixelCountInBlock
                 val uniqueness = if (secondBestSad == Long.MAX_VALUE) {
@@ -123,7 +163,9 @@ internal object BlockMotionEstimator {
                     dx = bestDx,
                     dy = bestDy,
                     meanAbsoluteError = meanError,
-                    confidence = uniqueness * photometricQuality
+                    confidence = uniqueness * photometricQuality,
+                    refinedDx = refinedDx,
+                    refinedDy = refinedDy
                 )
             }
         }
@@ -200,17 +242,17 @@ internal object BlockMotionEstimator {
                 minOf(blockSize - 1, width - vector.blockX - 1) / 2f
             val blockCenterY = vector.blockY +
                 minOf(blockSize - 1, height - vector.blockY - 1) / 2f
-            val destinationX = (blockCenterX + vector.dx)
+            val destinationX = (blockCenterX + vector.refinedDx)
                 .roundToInt().coerceIn(0, width - 1)
-            val destinationY = (blockCenterY + vector.dy)
+            val destinationY = (blockCenterY + vector.refinedDy)
                 .roundToInt().coerceIn(0, height - 1)
 
             val reverseColumn = (destinationX / blockSize).coerceIn(0, backward.columns - 1)
             val reverseRow = (destinationY / blockSize).coerceIn(0, backward.rows - 1)
             val reverse = backward.vectors[reverseRow * backward.columns + reverseColumn]
 
-            val residualX = vector.dx + reverse.dx
-            val residualY = vector.dy + reverse.dy
+            val residualX = vector.refinedDx + reverse.refinedDx
+            val residualY = vector.refinedDy + reverse.refinedDy
             val residualSquared = residualX * residualX + residualY * residualY
             val consistencyWeight = exp(
                 -residualSquared.toFloat() / sigmaSquaredTwice
@@ -222,6 +264,17 @@ internal object BlockMotionEstimator {
         }
 
         return forward.copy(vectors = correctedVectors)
+    }
+
+    /**
+     * Fits the minimum of three neighbouring SAD samples. A non-convex or flat
+     * curve provides no useful sub-pixel evidence, so the integer estimate wins.
+     */
+    private fun parabolicOffset(minus: Long, center: Long, plus: Long): Float {
+        val curvature = minus.toDouble() - 2.0 * center.toDouble() + plus.toDouble()
+        if (curvature <= 0.0) return 0f
+        val offset = 0.5 * (minus.toDouble() - plus.toDouble()) / curvature
+        return offset.coerceIn(-0.5, 0.5).toFloat()
     }
 
     private fun toLuma(frame: IntArray): ByteArray =
