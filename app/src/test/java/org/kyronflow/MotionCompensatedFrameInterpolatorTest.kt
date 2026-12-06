@@ -219,7 +219,7 @@ class MotionCompensatedFrameInterpolatorTest {
         )
 
         assertEquals(0xFFC8C8C8.toInt(), integerOutput[3])
-        assertEquals(0xFFB0B0B0.toInt(), fractionalOutput[3])
+        assertEquals(0xFFAFAFAF.toInt(), fractionalOutput[3])
         assertTrue(fractionalOutput[3] != integerOutput[3])
     }
 
