@@ -74,4 +74,39 @@ class BlockMotionEstimatorTest {
             )
         }
     }
+    @Test
+    fun findsKnownOnePixelHorizontalTranslationInTexturedBlock() {
+        val width = 16
+        val height = 16
+        val first = IntArray(width * height)
+        val second = IntArray(width * height)
+
+        for (y in 0 until height) {
+            for (x in 0 until width) {
+                val intensity = (x * 73 + y * 151 + x * y * 19) and 0xFF
+                first[y * width + x] = (0xFF shl 24) or
+                    (intensity shl 16) or (intensity shl 8) or intensity
+            }
+        }
+        for (y in 0 until height) {
+            for (x in 1 until width) {
+                second[y * width + x] = first[y * width + x - 1]
+            }
+        }
+
+        val field = BlockMotionEstimator.estimate(
+            first = first,
+            second = second,
+            width = width,
+            height = height,
+            blockSize = 4,
+            searchRadius = 2
+        )
+        val vector = field.vectors.first { it.blockX == 4 && it.blockY == 4 }
+
+        assertEquals(1, vector.dx)
+        assertEquals(0, vector.dy)
+        assertEquals(0f, vector.meanAbsoluteError)
+    }
+
 }
