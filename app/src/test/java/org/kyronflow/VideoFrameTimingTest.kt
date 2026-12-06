@@ -60,6 +60,12 @@ class VideoFrameTimingTest {
         assertEquals(0f, VideoFrameTiming.interpolationFraction(10L, 10L, 10L), 0f)
     }
 
+    @Test
+    fun framePairClampsRequestsPastClipDuration() {
+        assertEquals(990L to 1_000L, VideoFrameTiming.framePair(5_000L, 1_000L, 33L))
+        assertEquals(0L to 0L, VideoFrameTiming.framePair(5_000L, 0L, 33L))
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun framePairRejectsInvalidIntervals() {
         VideoFrameTiming.framePair(0L, null, 0L)
