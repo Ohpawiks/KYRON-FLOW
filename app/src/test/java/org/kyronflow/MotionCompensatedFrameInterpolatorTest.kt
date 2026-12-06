@@ -96,6 +96,40 @@ class MotionCompensatedFrameInterpolatorTest {
         assertTrue(output.all { ((it ushr 24) and 0xFF) == 0xFF })
     }
 
+
+    @Test
+    fun unreliableNeighbourCannotCancelTrustedMotionAtBlockBoundary() {
+        val first = IntArray(16) { index ->
+            val value = if (index == 8) 200 else 0
+            (0xFF shl 24) or (value shl 16) or (value shl 8) or value
+        }
+        val second = first.copyOf()
+        val baseField = constantField(
+            width = 16,
+            height = 1,
+            blockSize = 8,
+            dx = 0,
+            dy = 0
+        )
+        val mixedConfidenceField = baseField.copy(
+            vectors = listOf(
+                baseField.vectors[0].copy(dx = 2, refinedDx = 2f, confidence = 1f),
+                baseField.vectors[1].copy(dx = -2, refinedDx = -2f, confidence = 0f)
+            )
+        )
+
+        val output = MotionCompensatedFrameInterpolator.interpolate(
+            first,
+            second,
+            mixedConfidenceField,
+            timestamp = 0.5f
+        )
+
+        // At the boundary, the trusted +2px vector contributes half its
+        // displacement. The zero-confidence -2px neighbour contributes none.
+        assertEquals(0xFF646464.toInt(), output[8])
+    }
+
     private fun grayscale(vararg values: Int): IntArray =
         IntArray(values.size) { index ->
             val value = values[index]
