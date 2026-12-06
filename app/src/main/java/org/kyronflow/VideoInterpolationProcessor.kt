@@ -111,13 +111,14 @@ internal object VideoInterpolationProcessor {
                 firstFrame.getPixels(firstPixels, 0, width, 0, 0, width, height)
                 secondFrame.getPixels(secondPixels, 0, width, 0, 0, width, height)
 
-                val motion = BlockMotionEstimator.estimateBidirectional(
+                val motion = BlockMotionEstimator.estimateMultiScaleBidirectional(
                     first = firstPixels,
                     second = secondPixels,
                     width = width,
                     height = height,
                     blockSize = DEFAULT_BLOCK_SIZE,
-                    searchRadius = DEFAULT_SEARCH_RADIUS
+                    searchRadius = DEFAULT_SEARCH_RADIUS,
+                    pyramidLevels = DEFAULT_PYRAMID_LEVELS
                 )
                 MotionCompensatedFrameInterpolator.interpolate(
                     first = firstPixels,
@@ -302,4 +303,5 @@ internal object VideoInterpolationProcessor {
     private const val MAX_PROCESSING_DIMENSION = 480
     private const val DEFAULT_BLOCK_SIZE = 8
     private const val DEFAULT_SEARCH_RADIUS = 4
+    private const val DEFAULT_PYRAMID_LEVELS = 4
 }
