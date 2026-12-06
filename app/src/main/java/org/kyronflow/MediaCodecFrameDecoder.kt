@@ -118,6 +118,13 @@ internal object MediaCodecFrameDecoder {
                 Handler(thread.looper)
             )
 
+            // On Android 10+, explicitly disable Surface frame dropping. This
+            // decoder consumes each output before requesting the next one, but
+            // the platform may otherwise discard queued frames to catch up.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                format.setInteger(MediaFormat.KEY_ALLOW_FRAME_DROP, 0)
+            }
+
             val decoder = MediaCodec.createDecoderByType(mime)
             codec = decoder
             decoder.configure(format, reader.surface, null, 0)
