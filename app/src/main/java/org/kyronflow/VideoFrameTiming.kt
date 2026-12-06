@@ -18,9 +18,9 @@ internal object VideoFrameTiming {
     }
 
     /**
-     * Returns a safe pair of millisecond timestamps around the requested time.
-     * A known duration clamps the pair to the clip; unknown duration uses a
-     * bounded timestamp so conversion to microseconds cannot overflow.
+     * Returns the nominal frame boundary pair surrounding the requested time.
+     * The request is clamped to the clip when duration is known. This is a CFR
+     * preview estimate, not a replacement for actual presentation timestamps.
      */
     fun framePair(
         requestedTimeMs: Long,
@@ -31,20 +31,37 @@ internal object VideoFrameTiming {
             "Frame interval must be between 1 and 1000 ms"
         }
 
-        val latestSafeStart = Long.MAX_VALUE / 1_000L - intervalMs
-        val requestedStart = requestedTimeMs.coerceIn(0L, latestSafeStart)
-        val knownDuration = durationMs?.takeIf { it > 0L }
+        val latestSafeTime = Long.MAX_VALUE / 1_000L
+        val requested = requestedTimeMs.coerceIn(0L, latestSafeTime)
+        val duration = durationMs?.takeIf { it >= 0L }
+        val clampedRequest = duration?.let { requested.coerceAtMost(it) } ?: requested
 
-        val first = if (knownDuration != null) {
-            requestedStart.coerceAtMost((knownDuration - intervalMs).coerceAtLeast(0L))
-        } else {
-            requestedStart
+        if (duration != null && duration <= intervalMs) {
+            return 0L to duration
         }
-        val second = if (knownDuration != null) {
-            (first + intervalMs).coerceAtMost(knownDuration)
+
+        var first = (clampedRequest / intervalMs) * intervalMs
+        if (duration != null && first >= duration) {
+            first = (duration - intervalMs).coerceAtLeast(0L)
+        }
+        val second = if (duration != null) {
+            (first + intervalMs).coerceAtMost(duration)
         } else {
             first + intervalMs
         }
         return first to second
+    }
+
+    /** Returns where the requested time falls between a selected frame pair. */
+    fun interpolationFraction(
+        requestedTimeMs: Long,
+        firstFrameTimeMs: Long,
+        secondFrameTimeMs: Long
+    ): Float {
+        if (secondFrameTimeMs <= firstFrameTimeMs) return 0f
+        return ((requestedTimeMs - firstFrameTimeMs).toDouble() /
+            (secondFrameTimeMs - firstFrameTimeMs).toDouble())
+            .toFloat()
+            .coerceIn(0f, 1f)
     }
 }
