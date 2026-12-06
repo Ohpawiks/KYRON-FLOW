@@ -47,8 +47,8 @@ class VideoFrameTimingTest {
     @Test
     fun interpolationFractionTracksRequestedPositionBetweenFrames() {
         assertEquals(
-            0.5f,
-            VideoFrameTiming.interpolationFraction(1_040L, 1_023L, 1_057L),
+            17f / 33f,
+            VideoFrameTiming.interpolationFraction(1_040L, 1_023L, 1_056L),
             0.0001f
         )
         assertEquals(0f, VideoFrameTiming.interpolationFraction(10L, 10L, 20L), 0f)
