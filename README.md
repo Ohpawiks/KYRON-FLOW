@@ -4,7 +4,7 @@ A mobile-first video motion studio for Android.
 
 KYRON FLOW is a native Android application built with Kotlin, Jetpack Compose, and AndroidX Media3. The original Kivy screen is preserved under `archive/kivy-prototype/`; the native project under `app/` is the active application.
 
-## Current build: 0.5.0 — Timestamp-driven interpolation preview
+## Current build: 0.6.0 — Interpolation confidence and export timeline planning
 
 Working:
 - Import videos through Android's system document picker and retain read access.
@@ -15,26 +15,34 @@ Working:
 - Decode video sequentially with Android MediaExtractor and MediaCodec for interpolation preview.
 - Use decoded frames' actual presentation timestamps to select the two frames surrounding the requested playhead time.
 - Capture decoder output through an ImageReader surface and convert YUV_420_888 frames to reduced-resolution ARGB bitmaps.
-- Estimate coarse block motion using the in-app CPU block-matching implementation.
-- Generate a single motion-compensated intermediate-frame preview.
 - Fall back to MediaMetadataRetriever with estimated frame timing when a device cannot use the MediaCodec/ImageReader capture path.
+- Estimate coarse block motion using an in-app CPU block-matching implementation.
+- Calculate block-motion confidence from best-match uniqueness and photometric error.
+- Reduce the influence of low-confidence motion vectors during frame warping.
+- Generate a single motion-compensated intermediate-frame preview.
+- Plan constant-frame-rate output timestamps using rational frame rates, including fractional rates such as 30000/1001.
+- Map planned output timestamps to actual source presentation-timestamp pairs, including variable-frame-rate source timing.
 - Run pixel extraction, motion estimation, and interpolation away from the UI thread.
-- Unit tests cover duration formatting, nominal timing, timestamp-pair planning, motion estimation, frame blending, and intermediate-frame generation.
+- Unit tests cover timing, timestamp selection, motion confidence, frame interpolation, and output frame scheduling.
 
 ## Interpolation limitations
 
-The current interpolation engine is an original, experimental CPU implementation. It uses integer-pixel block matching, interpolated motion vectors, bilinear sampling, and inverse warping. It is not dense optical flow or a trained neural model. Occlusions, repeated textures, fast motion, and block boundaries can reduce quality.
+The current interpolation engine is an original, experimental CPU implementation. It uses integer-pixel block matching, interpolated motion vectors, bilinear sampling, confidence weighting, and inverse warping. It is not dense optical flow or a trained neural model. Occlusions, repeated textures, fast motion, and block boundaries can reduce quality.
 
-The MediaCodec path decodes sequentially and uses actual output presentation timestamps for pair selection. It currently captures frames through an ImageReader surface and converts YUV_420_888 pixels to ARGB. Device codec compatibility and colour conversion can vary, so the app keeps a retriever fallback.
+The MediaCodec path decodes sequentially and uses actual output presentation timestamps for pair selection. It captures frames through an ImageReader surface and converts YUV_420_888 pixels to ARGB. Device codec compatibility and colour conversion can vary, so the app keeps a retriever fallback.
 
-The generated frame is a single-frame preview. It does not yet convert an entire clip to a higher frame rate or produce an exported video.
+The output-frame schedule is a tested planning component only. It does not yet render all frames, encode MP4, mux audio/video, or create an export file. The generated interpolation result remains a single-frame preview.
 
 ## Not implemented yet
-- Dense/sub-pixel motion estimation and robust occlusion handling.
+- Forward/backward motion consistency and robust occlusion handling.
+- Sub-pixel and multi-scale motion estimation.
 - Motion-blur processing.
-- Frame-accurate stepping and trim-range editing.
-- Full-clip frame-rate conversion, MP4 encoding, and export queue.
-- Device-level performance and output-quality validation.
+- Frame-accurate editor navigation and trim-range editing.
+- Full-clip source decoding and output-frame rendering.
+- Hardware-accelerated MP4 encoding, audio handling, and muxing.
+- Export queue, progress, cancellation, and output verification.
+- Device-level performance and visual-quality validation.
+- App icon, logo, and final interface polish.
 
 ## Tech stack
 - Kotlin
@@ -51,7 +59,7 @@ Requirements: JDK 17, Android SDK 36, and Gradle 8.13.
 
 Run `gradle --no-daemon testDebugUnitTest assembleDebug` from the repository root. The debug APK is generated at `app/build/outputs/apk/debug/app-debug.apk`.
 
-GitHub Actions is configured to run unit tests, build the debug APK, and upload it as a workflow artifact for pushes to `main` and `feat/**`, pull requests, and manual runs. A successful CI run and on-device validation are still required before calling this milestone production-ready.
+GitHub Actions runs unit tests, builds the debug APK, and uploads it as a workflow artifact for pushes to `main` and `feat/**`, pull requests, and manual runs.
 
 ## Project layout
 - `app/src/main/` — native Android application
@@ -60,10 +68,11 @@ GitHub Actions is configured to run unit tests, build the debug APK, and upload 
 
 ## Roadmap
 1. Import, playback, and navigation foundation.
-2. Timestamp-driven sequential decoding for interpolation preview.
-3. Improve motion estimation and occlusion handling.
+2. Sequential decoding and timestamp-driven interpolation preview.
+3. Improve motion estimation, confidence, and occlusion handling.
 4. Motion-blur processing controls.
-5. Full-clip interpolation and MP4 export with progress and cancellation.
-6. Device testing, quality evaluation, and performance tuning.
+5. Full-clip output scheduling, rendering, audio handling, and MP4 export.
+6. Device testing, output-quality evaluation, and performance tuning.
+7. App logo, icon, and final product polish.
 
 Features will be described as complete only after their actual video-processing path is implemented and validated.
