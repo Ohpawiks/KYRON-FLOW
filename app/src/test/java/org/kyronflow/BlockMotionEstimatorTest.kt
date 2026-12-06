@@ -211,4 +211,52 @@ class BlockMotionEstimatorTest {
         }
     }
 
+    @Test
+    fun subpixelRefinementRecoversFractionalHorizontalTranslation() {
+        val width = 32
+        val height = 24
+        val first = IntArray(width * height)
+        val second = IntArray(width * height)
+        fun valueAt(x: Int, y: Int): Int =
+            (20 + 3 * x + 4 * y + ((x * y) % 5)).coerceIn(0, 255)
+
+        for (y in 0 until height) {
+            for (x in 0 until width) {
+                val value = valueAt(x, y)
+                first[y * width + x] = (0xFF shl 24) or
+                    (value shl 16) or (value shl 8) or value
+            }
+        }
+        val shift = 1.35f
+        for (y in 0 until height) {
+            for (x in 0 until width) {
+                val sourceX = (x - shift).coerceIn(0f, (width - 1).toFloat())
+                val left = kotlin.math.floor(sourceX).toInt()
+                val right = minOf(left + 1, width - 1)
+                val fraction = sourceX - left
+                val value = (
+                    valueAt(left, y) * (1f - fraction) +
+                        valueAt(right, y) * fraction
+                    ).toInt().coerceIn(0, 255)
+                second[y * width + x] = (0xFF shl 24) or
+                    (value shl 16) or (value shl 8) or value
+            }
+        }
+
+        val field = BlockMotionEstimator.estimate(
+            first = first,
+            second = second,
+            width = width,
+            height = height,
+            blockSize = 8,
+            searchRadius = 3
+        )
+        val vector = field.vectors.first { it.blockX == 8 && it.blockY == 8 }
+
+        assertEquals(1, vector.dx)
+        assertTrue("Sub-pixel estimate should improve on the integer match", vector.refinedDx > 1.05f)
+        assertTrue("Refinement must remain within half a pixel of the integer match", vector.refinedDx < 1.5f)
+    }
+
+
 }
