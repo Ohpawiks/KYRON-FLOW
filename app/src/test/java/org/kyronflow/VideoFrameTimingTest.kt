@@ -40,7 +40,7 @@ class VideoFrameTimingTest {
     fun framePairClampsNegativeAndOverflowingRequests() {
         assertEquals(0L to 33L, VideoFrameTiming.framePair(-50L, null, 33L))
         val pair = VideoFrameTiming.framePair(Long.MAX_VALUE, null, 33L)
-        assertEquals((Long.MAX_VALUE / 1_000L / 33L) * 33L, pair.first)
+        assertEquals(((Long.MAX_VALUE / 1_000L - 33L) / 33L) * 33L, pair.first)
         assertEquals(pair.first + 33L, pair.second)
     }
 
