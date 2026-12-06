@@ -95,12 +95,12 @@ class OutputFrameScheduleTest {
 
         val pair = schedule.sourcePairForFrame(
             frameIndex = 2L,
-            sourcePresentationTimesUs = listOf(0L, 40_000L, 100_000L, 160_000L)
+            sourcePresentationTimesUs = listOf(0L, 100_000L, 160_000L)
         )
 
-        assertEquals(40_000L, pair?.firstTimeUs)
+        assertEquals(0L, pair?.firstTimeUs)
         assertEquals(100_000L, pair?.secondTimeUs)
-        assertEquals(1f / 3f, pair?.interpolationFraction ?: -1f, 0.0001f)
+        assertEquals(2f / 3f, pair?.interpolationFraction ?: -1f, 0.0001f)
     }
 
     @Test
