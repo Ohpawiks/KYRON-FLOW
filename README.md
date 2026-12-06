@@ -16,7 +16,7 @@ Working:
 - Use decoded frames' actual presentation timestamps to select the two frames surrounding the requested playhead time.
 - Capture decoder output through an ImageReader surface and convert YUV_420_888 frames to reduced-resolution ARGB bitmaps.
 - Fall back to MediaMetadataRetriever with estimated frame timing when a device cannot use the MediaCodec/ImageReader capture path.
-- Estimate coarse block motion using an in-app CPU block-matching implementation.
+- Estimate block motion using an in-app CPU block-matching implementation with local parabolic sub-pixel refinement.
 - Calculate block-motion confidence from best-match uniqueness and photometric error.
 - Reduce the influence of low-confidence motion vectors during frame warping.
 - Estimate motion in both directions and penalize vectors whose reverse matches fail to return near their source blocks.
@@ -28,7 +28,7 @@ Working:
 
 ## Interpolation limitations
 
-The current interpolation engine is an original, experimental CPU implementation. It uses integer-pixel block matching in both directions, a forward/backward consistency penalty, interpolated motion vectors, bilinear sampling, confidence weighting, and inverse warping. The consistency check reduces trust in vectors that do not approximately reverse, but it is not a complete occlusion model. The engine is not dense optical flow or a trained neural model. Occlusions, repeated textures, fast motion, and block boundaries can still reduce quality.
+The current interpolation engine is an original, experimental CPU implementation. It uses integer-window block matching in both directions, local parabolic sub-pixel refinement, a forward/backward consistency penalty, interpolated motion vectors, bilinear sampling, confidence weighting, and inverse warping. The consistency check reduces trust in vectors that do not approximately reverse, but it is not a complete occlusion model. The engine is not dense optical flow or a trained neural model. Occlusions, repeated textures, fast motion, and block boundaries can still reduce quality.
 
 The MediaCodec path decodes sequentially and uses actual output presentation timestamps for pair selection. It captures frames through an ImageReader surface and converts YUV_420_888 pixels to ARGB. Device codec compatibility and colour conversion can vary, so the app keeps a retriever fallback.
 
@@ -36,7 +36,7 @@ The output-frame schedule is a tested planning component only. It does not yet r
 
 ## Not implemented yet
 - Robust occlusion handling beyond the initial forward/backward consistency check.
-- Sub-pixel and multi-scale motion estimation.
+- Multi-scale motion estimation.
 - Motion-blur processing.
 - Frame-accurate editor navigation and trim-range editing.
 - Full-clip source decoding and output-frame rendering.
