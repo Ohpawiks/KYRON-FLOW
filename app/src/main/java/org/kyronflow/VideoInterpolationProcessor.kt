@@ -34,7 +34,7 @@ internal object VideoInterpolationProcessor {
         frameIntervalMs: Long = DEFAULT_FRAME_INTERVAL_MS,
         maxDimension: Int = MAX_PROCESSING_DIMENSION
     ): Result = withContext(Dispatchers.IO) {
-        require(frameIntervalMs > 0L) { "Frame interval must be positive" }
+        require(frameIntervalMs in 1L..1_000L) { "Frame interval must be between 1 and 1000 ms" }
         require(maxDimension in 64..1280) { "Processing dimension must be between 64 and 1280 pixels" }
 
         val retriever = MediaMetadataRetriever()
@@ -46,7 +46,8 @@ internal object VideoInterpolationProcessor {
             val durationMs = retriever.extractMetadata(
                 MediaMetadataRetriever.METADATA_KEY_DURATION
             )?.toLongOrNull()?.coerceAtLeast(0L)
-            val requestedStart = requestedTimeMs.coerceAtLeast(0L)
+            val safeLatestStart = Long.MAX_VALUE / 1_000L - frameIntervalMs
+            val requestedStart = requestedTimeMs.coerceIn(0L, safeLatestStart)
             val firstTimeMs = if (durationMs != null && durationMs > 0L) {
                 requestedStart.coerceAtMost((durationMs - frameIntervalMs).coerceAtLeast(0L))
             } else {
@@ -77,34 +78,36 @@ internal object VideoInterpolationProcessor {
             val targetWidth = (sourceWidth * scale).toInt().coerceAtLeast(1)
             val targetHeight = (sourceHeight * scale).toInt().coerceAtLeast(1)
 
-            firstBitmap = decodeFrame(
+            val firstFrame = decodeFrame(
                 retriever,
                 firstTimeMs * 1_000L,
                 targetWidth,
                 targetHeight,
                 maxDimension
             )
-            secondBitmap = decodeFrame(
+            firstBitmap = firstFrame
+            val secondFrame = decodeFrame(
                 retriever,
                 secondTimeMs * 1_000L,
                 targetWidth,
                 targetHeight,
                 maxDimension
             )
+            secondBitmap = secondFrame
 
-            require(firstBitmap.width == secondBitmap.width &&
-                firstBitmap.height == secondBitmap.height
+            require(firstFrame.width == secondFrame.width &&
+                firstFrame.height == secondFrame.height
             ) {
                 "The video decoder returned frames with different dimensions"
             }
 
-            val width = firstBitmap.width
-            val height = firstBitmap.height
+            val width = firstFrame.width
+            val height = firstFrame.height
             val pixelCount = width * height
             val firstPixels = IntArray(pixelCount)
             val secondPixels = IntArray(pixelCount)
-            firstBitmap.getPixels(firstPixels, 0, width, 0, 0, width, height)
-            secondBitmap.getPixels(secondPixels, 0, width, 0, 0, width, height)
+            firstFrame.getPixels(firstPixels, 0, width, 0, 0, width, height)
+            secondFrame.getPixels(secondPixels, 0, width, 0, 0, width, height)
 
             val motion = BlockMotionEstimator.estimate(
                 first = firstPixels,
@@ -169,10 +172,11 @@ internal object VideoInterpolationProcessor {
         }
 
         val scaled = Bitmap.createScaledBitmap(decoded, scaledWidth, scaledHeight, true)
-        val argb = if (scaled.config == Bitmap.Config.ARGB_8888) {
+        val argb: Bitmap = if (scaled.config == Bitmap.Config.ARGB_8888) {
             scaled
         } else {
             scaled.copy(Bitmap.Config.ARGB_8888, false)
+                ?: throw IllegalStateException("Could not convert decoded frame to ARGB_8888")
         }
         if (argb !== scaled) scaled.recycle()
         if (decoded !== scaled) decoded.recycle()
