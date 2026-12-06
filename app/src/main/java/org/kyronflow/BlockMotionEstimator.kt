@@ -41,6 +41,12 @@ internal object BlockMotionEstimator {
         val vectors: List<MotionVector>
     )
 
+    /** Forward and backward fields for independently inverse-warping both source frames. */
+    data class BidirectionalMotionField(
+        val forward: MotionField,
+        val backward: MotionField
+    )
+
     fun estimate(
         first: IntArray,
         second: IntArray,
@@ -242,7 +248,32 @@ internal object BlockMotionEstimator {
         searchRadius: Int = 4,
         pyramidLevels: Int = 4,
         consistencySigma: Float = 1.5f
-    ): MotionField {
+    ): MotionField = estimateMultiScaleBidirectionalPair(
+        first = first,
+        second = second,
+        width = width,
+        height = height,
+        blockSize = blockSize,
+        searchRadius = searchRadius,
+        pyramidLevels = pyramidLevels,
+        consistencySigma = consistencySigma
+    ).forward
+
+    /**
+     * Estimates both temporal directions and scores each against its reverse
+     * field. Keeping both corrected fields lets the renderer warp each source
+     * frame using motion measured from that frame's own coordinate system.
+     */
+    fun estimateMultiScaleBidirectionalPair(
+        first: IntArray,
+        second: IntArray,
+        width: Int,
+        height: Int,
+        blockSize: Int = 8,
+        searchRadius: Int = 4,
+        pyramidLevels: Int = 4,
+        consistencySigma: Float = 1.5f
+    ): BidirectionalMotionField {
         require(pyramidLevels in 1..5) {
             "Pyramid levels must be between 1 and 5"
         }
@@ -269,7 +300,10 @@ internal object BlockMotionEstimator {
         val backward = estimatePyramid(
             secondPyramid, firstPyramid, blockSize, searchRadius
         )
-        return applyForwardBackwardConsistency(forward, backward, consistencySigma)
+        return BidirectionalMotionField(
+            forward = applyForwardBackwardConsistency(forward, backward, consistencySigma),
+            backward = applyForwardBackwardConsistency(backward, forward, consistencySigma)
+        )
     }
 
     private fun estimatePyramid(
