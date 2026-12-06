@@ -10,9 +10,9 @@ import kotlin.math.roundToInt
  * the implementation inverse-warps both source images toward the requested
  * timestamp, then blends the two warped samples.
  *
- * This is a compact CPU baseline. Its quality is limited by integer block motion,
- * block boundaries, repeated textures, occlusions, and out-of-frame motion. It is
- * not equivalent to dense optical flow or a trained neural interpolation model.
+ * This is a compact CPU baseline. Its quality is limited by block boundaries,
+ * repeated textures, occlusions, and out-of-frame motion. It is not equivalent
+ * to dense optical flow or a trained neural interpolation model.
  */
 internal object MotionCompensatedFrameInterpolator {
 
@@ -103,10 +103,10 @@ internal object MotionCompensatedFrameInterpolator {
         val bottomLeft = field.vectors[bottom * field.columns + left]
         val bottomRight = field.vectors[bottom * field.columns + right]
 
-        val topDx = lerp(topLeft.dx.toFloat(), topRight.dx.toFloat(), horizontal)
-        val bottomDx = lerp(bottomLeft.dx.toFloat(), bottomRight.dx.toFloat(), horizontal)
-        val topDy = lerp(topLeft.dy.toFloat(), topRight.dy.toFloat(), horizontal)
-        val bottomDy = lerp(bottomLeft.dy.toFloat(), bottomRight.dy.toFloat(), horizontal)
+        val topDx = lerp(topLeft.refinedDx, topRight.refinedDx, horizontal)
+        val bottomDx = lerp(bottomLeft.refinedDx, bottomRight.refinedDx, horizontal)
+        val topDy = lerp(topLeft.refinedDy, topRight.refinedDy, horizontal)
+        val bottomDy = lerp(bottomLeft.refinedDy, bottomRight.refinedDy, horizontal)
         val topConfidence = lerp(
             topLeft.confidence, topRight.confidence, horizontal
         )
