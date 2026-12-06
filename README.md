@@ -20,6 +20,7 @@ Working:
 - Calculate block-motion confidence from best-match uniqueness and photometric error.
 - Reduce the influence of low-confidence motion vectors during frame warping.
 - Estimate motion in both directions and penalize vectors whose reverse matches fail to return near their source blocks.
+- Estimate motion coarse-to-fine across a compact image pyramid, scaling coarse displacement predictions into finer search windows to recover larger movement.
 - Generate a single motion-compensated intermediate-frame preview.
 - Plan constant-frame-rate output timestamps using rational frame rates, including fractional rates such as 30000/1001.
 - Map planned output timestamps to actual source presentation-timestamp pairs, including variable-frame-rate source timing.
@@ -36,7 +37,6 @@ The output-frame schedule is a tested planning component only. It does not yet r
 
 ## Not implemented yet
 - Robust occlusion handling beyond the initial forward/backward consistency check.
-- Multi-scale motion estimation.
 - Motion-blur processing.
 - Frame-accurate editor navigation and trim-range editing.
 - Full-clip source decoding and output-frame rendering.
