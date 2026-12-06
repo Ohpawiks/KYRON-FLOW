@@ -76,7 +76,7 @@ class MotionCompensatedFrameInterpolatorTest {
     @Test
     fun rejectsMotionFieldThatDoesNotMatchFrameDimensions() {
         val frame = grayscale(0, 0, 0, 0)
-        val field = constantField(width = 2, height = 2, blockSize = 2, dx = 0, dy = 0)
+        val field = constantField(width = 2, height = 3, blockSize = 2, dx = 0, dy = 0)
 
         assertThrows(IllegalArgumentException::class.java) {
             MotionCompensatedFrameInterpolator.interpolate(frame, frame, field, 0.5f)
