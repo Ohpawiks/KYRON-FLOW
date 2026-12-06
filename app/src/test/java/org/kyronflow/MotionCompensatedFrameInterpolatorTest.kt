@@ -107,7 +107,8 @@ class MotionCompensatedFrameInterpolatorTest {
         height: Int,
         blockSize: Int,
         dx: Int,
-        dy: Int
+        dy: Int,
+        confidence: Float = 1f
     ): BlockMotionEstimator.MotionField {
         val columns = (width + blockSize - 1) / blockSize
         val rows = (height + blockSize - 1) / blockSize
@@ -120,7 +121,8 @@ class MotionCompensatedFrameInterpolatorTest {
                             blockY = blockY,
                             dx = dx,
                             dy = dy,
-                            meanAbsoluteError = 0f
+                            meanAbsoluteError = 0f,
+                            confidence = confidence
                         )
                     )
                 }
@@ -135,6 +137,27 @@ class MotionCompensatedFrameInterpolatorTest {
             vectors = vectors
         )
     }
+    @Test
+    fun lowConfidenceMotionFallsBackToUnwarpedBlend() {
+        val first = grayscale(0, 0, 200, 0, 0)
+        val second = grayscale(0, 0, 0, 0, 200)
+        val field = constantField(
+            width = 5,
+            height = 1,
+            blockSize = 5,
+            dx = 2,
+            dy = 0,
+            confidence = 0f
+        )
+
+        val actual = MotionCompensatedFrameInterpolator.interpolate(
+            first, second, field, timestamp = 0.5f
+        )
+        val expected = FrameBlendEngine.blendArgb(first, second, 0.5f)
+
+        assertArrayEquals(expected, actual)
+    }
+
     @Test
     fun estimatorAndInterpolatorTogetherReconstructTranslatedTextureAtMidpoint() {
         val width = 24
