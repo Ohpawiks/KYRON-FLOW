@@ -7,9 +7,9 @@ class VideoFrameTimingTest {
 
     @Test
     fun convertsCommonFrameRatesToMilliseconds() {
-        assertEquals(41L, VideoFrameTiming.intervalMillis(24))
+        assertEquals(42L, VideoFrameTiming.intervalMillis(24))
         assertEquals(33L, VideoFrameTiming.intervalMillis(30))
-        assertEquals(16L, VideoFrameTiming.intervalMillis(60))
+        assertEquals(17L, VideoFrameTiming.intervalMillis(60))
         assertEquals(8L, VideoFrameTiming.intervalMillis(120))
     }
 
