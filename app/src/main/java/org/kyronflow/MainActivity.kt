@@ -2,6 +2,7 @@ package org.kyronflow
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -10,6 +11,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,13 +39,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,6 +60,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import org.kyronflow.ui.theme.KyronFlowTheme
@@ -86,6 +92,16 @@ private fun KyronFlowHome() {
     var playbackSpeed by rememberSaveable { mutableStateOf(1f) }
     var playheadMs by remember { mutableStateOf(0L) }
     var isPlaying by remember { mutableStateOf(false) }
+    var generatedFrame by remember { mutableStateOf<VideoInterpolationProcessor.Result?>(null) }
+    var isGenerating by remember { mutableStateOf(false) }
+    var processingMessage by remember { mutableStateOf<String?>(null) }
+    val coroutineScope = rememberCoroutineScope()
+
+    DisposableEffect(Unit) {
+        onDispose {
+            generatedFrame?.bitmap?.recycle()
+        }
+    }
 
     val exoPlayer = remember(context) {
         ExoPlayer.Builder(context).build()
@@ -119,6 +135,9 @@ private fun KyronFlowHome() {
                     Intent.FLAG_GRANT_READ_URI_PERMISSION
                 )
             }
+            generatedFrame?.bitmap?.recycle()
+            generatedFrame = null
+            processingMessage = null
             selectedUri = uri
             selectedName = resolveDisplayName(context, uri)
         }
@@ -160,7 +179,14 @@ private fun KyronFlowHome() {
                         .background(Color(0xFF03060B)),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (selectedUri == null) {
+                    if (generatedFrame != null) {
+                        Image(
+                            bitmap = generatedFrame!!.bitmap.asImageBitmap(),
+                            contentDescription = "Generated motion-compensated midpoint frame",
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Fit
+                        )
+                    } else if (selectedUri == null) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -290,9 +316,70 @@ private fun KyronFlowHome() {
                 SectionEyebrow("PROCESSING TOOLS")
                 FeatureRow(
                     title = "Frame interpolation",
-                    description = "Generate additional in-between frames",
-                    status = "PLANNED"
+                    description = "Generate an in-between frame from the current clip position",
+                    status = "CPU PREVIEW"
                 )
+                Button(
+                    onClick = {
+                        val uri = selectedUri ?: return@Button
+                        val requestedTimeMs = playheadMs
+                        isGenerating = true
+                        processingMessage = "Decoding nearby frames…"
+                        coroutineScope.launch {
+                            try {
+                                val result = VideoInterpolationProcessor.generateMidpoint(
+                                    context = context,
+                                    uri = uri,
+                                    requestedTimeMs = requestedTimeMs
+                                )
+                                generatedFrame?.bitmap?.recycle()
+                                generatedFrame = result
+                                processingMessage =
+                                    "Created \${result.processingWidth} × \${result.processingHeight} midpoint from \${result.firstFrameTimeMs}–\${result.secondFrameTimeMs} ms"
+                            } catch (error: Exception) {
+                                processingMessage = error.message ?: "Frame interpolation failed"
+                            } finally {
+                                isGenerating = false
+                            }
+                        }
+                    },
+                    enabled = selectedUri != null && !isGenerating,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF68C4FF),
+                        contentColor = Color(0xFF001D2E),
+                        disabledContainerColor = Color(0xFF253344),
+                        disabledContentColor = Color(0xFF8294A8)
+                    )
+                ) {
+                    Text(
+                        if (isGenerating) "GENERATING MID-FRAME…" else "GENERATE MID-FRAME",
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp
+                    )
+                }
+                if (generatedFrame != null) {
+                    OutlinedButton(
+                        onClick = {
+                            generatedFrame?.bitmap?.recycle()
+                            generatedFrame = null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("RETURN TO SOURCE VIDEO")
+                    }
+                }
+                processingMessage?.let { message ->
+                    Text(
+                        text = message,
+                        color = Color(0xFF9FB3C7),
+                        fontSize = 11.sp
+                    )
+                }
                 FeatureRow(
                     title = "Motion blur",
                     description = "Add controllable directional blur",
