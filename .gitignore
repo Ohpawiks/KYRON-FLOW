@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.buildozer/
+bin/
+.gradle/
+.idea/
+.vscode/
+*.apk
+*.aab
