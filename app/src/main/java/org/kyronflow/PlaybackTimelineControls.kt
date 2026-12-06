@@ -40,10 +40,6 @@ internal fun PlaybackTimelineControls(
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubPosition by remember { mutableFloatStateOf(0f) }
 
-    if (!isScrubbing) {
-        scrubPosition = positionMs.coerceIn(0L, safeDuration).toFloat()
-    }
-
     val visiblePosition = if (isScrubbing) {
         scrubPosition.toLong().coerceIn(0L, safeDuration)
     } else {
