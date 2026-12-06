@@ -2,28 +2,37 @@
 
 A mobile-first video motion studio for Android.
 
-KYRON FLOW is a native Android application built with Kotlin, Jetpack Compose, and AndroidX Media3. The original Kivy screen was a visual prototype; the native project under app/ is the active application.
+KYRON FLOW is a native Android application built with Kotlin, Jetpack Compose, and AndroidX Media3. The original Kivy screen is preserved under `archive/kivy-prototype/`; the native project under `app/` is the active application.
 
-## Current build: 0.4.0 — Playback timeline
+## Current build: 0.4.0 — Playback and interpolation preview
 
-Working in this milestone:
-- Import a video through Android's system document picker.
-- Keep access to the selected document using a persistable read grant.
-- Restore the selected clip and preview rate when Android recreates the activity.
-- Preview and play the selected clip with Media3 ExoPlayer.
-- Inspect movement at 0.25×, 0.5×, 1×, and 2× preview playback speeds.
-- Scrub across the clip timeline.
-- Play/pause and seek backward or forward by one second.
+Working:
+- Import videos through Android's system document picker and retain read access.
+- Preview and play clips with Media3 ExoPlayer.
+- Inspect movement at 0.25×, 0.5×, 1×, and 2× playback speeds.
+- Scrub the clip timeline and seek backward or forward by one second.
 - Read basic clip metadata (duration and resolution).
-- Unit tests for duration formatting and bounded timeline seeking.
+- Estimate coarse block motion using an in-app CPU block-matching implementation.
+- Generate a motion-compensated intermediate-frame preview at the selected playhead position.
+- Scale interpolation preview processing to a maximum 480-pixel long edge.
+- Run pixel extraction, motion estimation, and interpolation away from the UI thread.
+- Unit tests for timing, timestamp-pair planning, motion estimation, frame blending, and intermediate-frame generation.
 
-Not implemented yet:
-- Frame-accurate stepping.
-- Frame interpolation / optical-flow frame generation.
+## Interpolation limitations
+
+The current interpolation engine is an original, experimental CPU implementation. It uses integer-pixel block matching, interpolated motion vectors, bilinear sampling, and inverse warping. It is not dense optical flow or a trained neural model. Occlusions, repeated textures, fast motion, and block boundaries can reduce quality.
+
+The Android preview adapter currently samples frames with MediaMetadataRetriever and estimates a nominal frame interval from video metadata. The timestamp planner is tested independently, but actual sequential MediaCodec decoding and presentation-timestamp-driven frame selection are not yet integrated into the preview path.
+
+The generated frame is a single-frame preview. It does not yet convert an entire clip to a higher frame rate or produce an exported video.
+
+## Not implemented yet
+- Sequential hardware-accelerated decoding with actual presentation timestamps.
+- Dense/sub-pixel motion estimation and robust occlusion handling.
 - Motion-blur processing.
-- Trim-range export, render queue, and video export.
-
-Timeline seeking currently uses Media3's seek API and is intended for clip navigation, not frame-accurate editing. Preview speed only changes playback in the monitor; it does not generate new frames or alter exported video.
+- Frame-accurate stepping and trim-range editing.
+- Full-clip frame-rate conversion, MP4 encoding, and export queue.
+- Device-level performance and output-quality validation.
 
 ## Tech stack
 - Kotlin
@@ -33,23 +42,24 @@ Timeline seeking currently uses Media3's seek API and is intended for clip navig
 - Gradle + Android Gradle Plugin
 
 ## Build
+
 Requirements: JDK 17, Android SDK 36, and Gradle 8.13.
 
 Run `gradle --no-daemon testDebugUnitTest assembleDebug` from the repository root. The debug APK is generated at `app/build/outputs/apk/debug/app-debug.apk`.
 
-GitHub Actions builds the debug APK and uploads it as a workflow artifact on pushes, pull requests, and manual workflow runs.
+GitHub Actions is configured to run unit tests, build the debug APK, and upload it as a workflow artifact for pull requests, pushes to `main`, and manual runs. A successful run on the latest feature-branch commit is still required before this milestone is considered validated.
 
 ## Project layout
-- app/src/main/ — native Android application
-- app/src/test/ — unit tests
-- archive/kivy-prototype/ — original Kivy mockup, retained for reference
+- `app/src/main/` — native Android application
+- `app/src/test/` — unit tests
+- `archive/kivy-prototype/` — original Kivy mockup, retained for reference
 
 ## Roadmap
 1. Import, playback, and navigation foundation.
-2. Frame analysis and a measurable interpolation prototype.
-3. Frame-accurate navigation and trim-range editing.
+2. Experimental single-frame interpolation preview.
+3. Timestamp-driven sequential decoding and frame-accurate navigation.
 4. Motion-blur processing controls.
-5. Export pipeline with progress, cancellation, and output validation.
-6. Device testing and performance tuning.
+5. Full-clip interpolation and MP4 export with progress and cancellation.
+6. Device testing, quality evaluation, and performance tuning.
 
-The processing roadmap will be implemented and tested as real video operations before being presented as finished features.
+Features will be described as complete only after their actual video-processing path is implemented and validated.
