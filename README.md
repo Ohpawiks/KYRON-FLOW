@@ -19,6 +19,7 @@ Working:
 - Estimate coarse block motion using an in-app CPU block-matching implementation.
 - Calculate block-motion confidence from best-match uniqueness and photometric error.
 - Reduce the influence of low-confidence motion vectors during frame warping.
+- Estimate motion in both directions and penalize vectors whose reverse matches fail to return near their source blocks.
 - Generate a single motion-compensated intermediate-frame preview.
 - Plan constant-frame-rate output timestamps using rational frame rates, including fractional rates such as 30000/1001.
 - Map planned output timestamps to actual source presentation-timestamp pairs, including variable-frame-rate source timing.
@@ -27,14 +28,14 @@ Working:
 
 ## Interpolation limitations
 
-The current interpolation engine is an original, experimental CPU implementation. It uses integer-pixel block matching, interpolated motion vectors, bilinear sampling, confidence weighting, and inverse warping. It is not dense optical flow or a trained neural model. Occlusions, repeated textures, fast motion, and block boundaries can reduce quality.
+The current interpolation engine is an original, experimental CPU implementation. It uses integer-pixel block matching in both directions, a forward/backward consistency penalty, interpolated motion vectors, bilinear sampling, confidence weighting, and inverse warping. The consistency check reduces trust in vectors that do not approximately reverse, but it is not a complete occlusion model. The engine is not dense optical flow or a trained neural model. Occlusions, repeated textures, fast motion, and block boundaries can still reduce quality.
 
 The MediaCodec path decodes sequentially and uses actual output presentation timestamps for pair selection. It captures frames through an ImageReader surface and converts YUV_420_888 pixels to ARGB. Device codec compatibility and colour conversion can vary, so the app keeps a retriever fallback.
 
 The output-frame schedule is a tested planning component only. It does not yet render all frames, encode MP4, mux audio/video, or create an export file. The generated interpolation result remains a single-frame preview.
 
 ## Not implemented yet
-- Forward/backward motion consistency and robust occlusion handling.
+- Robust occlusion handling beyond the initial forward/backward consistency check.
 - Sub-pixel and multi-scale motion estimation.
 - Motion-blur processing.
 - Frame-accurate editor navigation and trim-range editing.
