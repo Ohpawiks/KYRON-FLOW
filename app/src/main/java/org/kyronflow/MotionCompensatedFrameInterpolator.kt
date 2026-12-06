@@ -107,9 +107,19 @@ internal object MotionCompensatedFrameInterpolator {
         val bottomDx = lerp(bottomLeft.dx.toFloat(), bottomRight.dx.toFloat(), horizontal)
         val topDy = lerp(topLeft.dy.toFloat(), topRight.dy.toFloat(), horizontal)
         val bottomDy = lerp(bottomLeft.dy.toFloat(), bottomRight.dy.toFloat(), horizontal)
+        val topConfidence = lerp(
+            topLeft.confidence, topRight.confidence, horizontal
+        )
+        val bottomConfidence = lerp(
+            bottomLeft.confidence, bottomRight.confidence, horizontal
+        )
 
-        val dx = lerp(topDx, bottomDx, vertical)
-        val dy = lerp(topDy, bottomDy, vertical)
+        val confidence = lerp(topConfidence, bottomConfidence, vertical)
+            .coerceIn(0f, 1f)
+        // Ambiguous or poor block matches are damped toward zero motion rather
+        // than being allowed to drag pixels along an unreliable vector.
+        val dx = lerp(topDx, bottomDx, vertical) * confidence
+        val dy = lerp(topDy, bottomDy, vertical) * confidence
         return (dx.toRawBits().toLong() shl 32) or (dy.toRawBits().toLong() and 0xFFFFFFFFL)
     }
 
