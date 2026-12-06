@@ -37,6 +37,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,9 +79,10 @@ private data class VideoInfo(
 @OptIn(UnstableApi::class)
 private fun KyronFlowHome() {
     val context = LocalContext.current
-    var selectedUri by remember { mutableStateOf<Uri?>(null) }
-    var selectedName by remember { mutableStateOf<String?>(null) }
+    var selectedUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var selectedName by rememberSaveable { mutableStateOf<String?>(null) }
     var videoInfo by remember { mutableStateOf<VideoInfo?>(null) }
+    var playbackSpeed by rememberSaveable { mutableStateOf(1f) }
 
     val exoPlayer = remember(context) {
         ExoPlayer.Builder(context).build()
@@ -88,6 +90,10 @@ private fun KyronFlowHome() {
 
     DisposableEffect(exoPlayer) {
         onDispose { exoPlayer.release() }
+    }
+
+    LaunchedEffect(playbackSpeed) {
+        exoPlayer.setPlaybackSpeed(playbackSpeed)
     }
 
     val videoPicker = rememberLauncherForActivityResult(
@@ -174,6 +180,11 @@ private fun KyronFlowHome() {
                     }
                 }
             }
+
+            PlaybackSpeedControls(
+                selectedSpeed = playbackSpeed,
+                onSpeedChange = { playbackSpeed = it }
+            )
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
