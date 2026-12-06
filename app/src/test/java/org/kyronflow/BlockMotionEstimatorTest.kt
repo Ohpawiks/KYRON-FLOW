@@ -265,4 +265,62 @@ class BlockMotionEstimatorTest {
     }
 
 
+
+    @Test
+    fun multiScaleEstimationRecoversMotionBeyondSingleScaleSearchWindow() {
+        val width = 128
+        val height = 96
+        val shiftX = 12
+        val first = IntArray(width * height)
+        val second = IntArray(width * height)
+
+        fun textureAt(x: Int, y: Int): Int {
+            var hash = (x * 73856093) xor (y * 19349663) xor -1640531527
+            hash = (hash xor (hash ushr 13)) * 1274126177
+            hash = hash xor (hash ushr 16)
+            return 32 + (hash and 0xBF)
+        }
+
+        for (y in 0 until height) {
+            for (x in 0 until width) {
+                val value = textureAt(x, y)
+                first[y * width + x] = (0xFF shl 24) or
+                    (value shl 16) or (value shl 8) or value
+                val shifted = if (x >= shiftX) textureAt(x - shiftX, y) else 0
+                second[y * width + x] = (0xFF shl 24) or
+                    (shifted shl 16) or (shifted shl 8) or shifted
+            }
+        }
+
+        val field = BlockMotionEstimator.estimateMultiScaleBidirectional(
+            first = first,
+            second = second,
+            width = width,
+            height = height,
+            blockSize = 8,
+            searchRadius = 4,
+            pyramidLevels = 3
+        )
+        val interior = field.vectors.first { it.blockX == 56 && it.blockY == 32 }
+
+        assertTrue(
+            "Coarse-to-fine search should recover motion larger than the local window",
+            kotlin.math.abs(interior.refinedDx - shiftX) < 1f
+        )
+    }
+
+    @Test
+    fun multiScaleEstimatorRejectsInvalidPyramidDepth() {
+        val frame = IntArray(16 * 16) { 0xFF808080.toInt() }
+        assertThrows(IllegalArgumentException::class.java) {
+            BlockMotionEstimator.estimateMultiScaleBidirectional(
+                first = frame,
+                second = frame,
+                width = 16,
+                height = 16,
+                pyramidLevels = 0
+            )
+        }
+    }
+
 }
