@@ -128,4 +128,87 @@ class BlockMotionEstimatorTest {
         assertTrue(field.vectors.all { it.confidence == 0f })
     }
 
+
+    @Test
+    fun bidirectionalEstimatorRetainsConfidenceForConsistentTranslation() {
+        val width = 32
+        val height = 24
+        val first = IntArray(width * height)
+        val second = IntArray(width * height)
+
+        for (y in 0 until height) {
+            for (x in 0 until width) {
+                val intensity = (x * 73 + y * 151 + x * y * 19) and 0xFF
+                first[y * width + x] = (0xFF shl 24) or
+                    (intensity shl 16) or (intensity shl 8) or intensity
+            }
+        }
+        // Shift the image one pixel to the right; the left edge is intentionally
+        // left empty, so the assertion samples an interior block.
+        for (y in 0 until height) {
+            for (x in 1 until width) {
+                second[y * width + x] = first[y * width + x - 1]
+            }
+        }
+
+        val field = BlockMotionEstimator.estimateBidirectional(
+            first = first,
+            second = second,
+            width = width,
+            height = height,
+            blockSize = 4,
+            searchRadius = 2
+        )
+        val interior = field.vectors.first { it.blockX == 12 && it.blockY == 8 }
+
+        assertEquals(1, interior.dx)
+        assertTrue("Consistent forward/reverse motion should remain trusted", interior.confidence > 0.8f)
+    }
+
+    @Test
+    fun forwardBackwardDisagreementStronglyReducesConfidence() {
+        val forward = BlockMotionEstimator.MotionField(
+            frameWidth = 16,
+            frameHeight = 8,
+            blockSize = 8,
+            columns = 2,
+            rows = 1,
+            vectors = listOf(
+                BlockMotionEstimator.MotionVector(0, 0, 2, 0, 0f, 1f),
+                BlockMotionEstimator.MotionVector(8, 0, 2, 0, 0f, 1f)
+            )
+        )
+        val backward = forward.copy(
+            vectors = listOf(
+                BlockMotionEstimator.MotionVector(0, 0, 2, 0, 0f, 1f),
+                BlockMotionEstimator.MotionVector(8, 0, 2, 0, 0f, 1f)
+            )
+        )
+
+        val corrected = BlockMotionEstimator.applyForwardBackwardConsistency(
+            forward = forward,
+            backward = backward
+        )
+
+        assertTrue(corrected.vectors.all { it.confidence < 0.05f })
+        assertTrue(corrected.vectors.all { it.confidence >= 0f })
+    }
+
+    @Test
+    fun forwardBackwardConsistencyRejectsMismatchedFieldGeometry() {
+        val forward = BlockMotionEstimator.MotionField(
+            frameWidth = 8,
+            frameHeight = 8,
+            blockSize = 8,
+            columns = 1,
+            rows = 1,
+            vectors = listOf(BlockMotionEstimator.MotionVector(0, 0, 0, 0, 0f, 1f))
+        )
+        val backward = forward.copy(frameWidth = 16, columns = 2)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            BlockMotionEstimator.applyForwardBackwardConsistency(forward, backward)
+        }
+    }
+
 }
