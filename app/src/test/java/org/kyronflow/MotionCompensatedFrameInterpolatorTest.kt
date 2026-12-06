@@ -172,6 +172,41 @@ class MotionCompensatedFrameInterpolatorTest {
         }
     }
 
+
+    @Test
+    fun reliableBackwardSampleOutweighsUnreliableForwardSample() {
+        val first = grayscale(0, 0, 200, 0, 0)
+        val second = grayscale(0, 0, 0, 0, 200)
+        val forward = constantField(
+            width = 5,
+            height = 1,
+            blockSize = 5,
+            dx = 2,
+            dy = 0,
+            confidence = 0f
+        )
+        val backward = constantField(
+            width = 5,
+            height = 1,
+            blockSize = 5,
+            dx = -2,
+            dy = 0,
+            confidence = 1f
+        )
+
+        val output = MotionCompensatedFrameInterpolator.interpolate(
+            first = first,
+            second = second,
+            motionField = forward,
+            timestamp = 0.5f,
+            backwardMotionField = backward
+        )
+
+        // The trusted backward warp lands on the bright pixel; the unreliable
+        // forward field contributes no weight and cannot create a ghosted blend.
+        assertEquals(0xFFC8C8C8.toInt(), output[3])
+    }
+
     private fun grayscale(vararg values: Int): IntArray =
         IntArray(values.size) { index ->
             val value = values[index]
