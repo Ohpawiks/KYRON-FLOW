@@ -217,7 +217,7 @@ private fun KyronFlowHome() {
                             label = "RESOLUTION",
                             value = videoInfo?.let {
                                 if (it.width > 0 && it.height > 0) {
-                                    "\${it.width} × \${it.height}"
+                                    it.width.toString() + " × " + it.height.toString()
                                 } else {
                                     "Unavailable"
                                 }
