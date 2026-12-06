@@ -107,6 +107,25 @@ class BlockMotionEstimatorTest {
         assertEquals(1, vector.dx)
         assertEquals(0, vector.dy)
         assertEquals(0f, vector.meanAbsoluteError)
+        assertTrue(vector.confidence > 0.99f)
+    }
+
+    @Test
+    fun uniformTextureHasLowConfidenceBecauseEveryOffsetMatchesEqually() {
+        val first = IntArray(16 * 16) { 0xFF777777.toInt() }
+        val second = first.copyOf()
+
+        val field = BlockMotionEstimator.estimate(
+            first = first,
+            second = second,
+            width = 16,
+            height = 16,
+            blockSize = 8,
+            searchRadius = 3
+        )
+
+        assertTrue(field.vectors.all { it.dx == 0 && it.dy == 0 })
+        assertTrue(field.vectors.all { it.confidence == 0f })
     }
 
 }
