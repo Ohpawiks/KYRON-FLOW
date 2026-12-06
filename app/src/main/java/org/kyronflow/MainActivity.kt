@@ -97,9 +97,11 @@ private fun KyronFlowHome() {
     var processingMessage by remember { mutableStateOf<String?>(null) }
     val coroutineScope = rememberCoroutineScope()
 
+    val latestGeneratedFrame by rememberUpdatedState(generatedFrame)
+
     DisposableEffect(Unit) {
         onDispose {
-            generatedFrame?.bitmap?.recycle()
+            latestGeneratedFrame?.bitmap?.recycle()
         }
     }
 
