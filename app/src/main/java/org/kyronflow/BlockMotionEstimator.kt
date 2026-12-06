@@ -1,6 +1,8 @@
 package org.kyronflow
 
 import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.roundToInt
 
 /**
  * Estimates coarse, integer-pixel motion between two same-sized ARGB frames.
@@ -134,6 +136,92 @@ internal object BlockMotionEstimator {
             rows = rows,
             vectors = vectors
         )
+    }
+
+
+    /**
+     * Estimates motion in both directions and reduces confidence where the two
+     * fields disagree. A forward vector is trusted only when the reverse field
+     * near its destination points approximately back to its source.
+     *
+     * This is a consistency check, not a complete occlusion model: block matches
+     * can still be wrong in repeated textures or when multiple surfaces overlap.
+     */
+    fun estimateBidirectional(
+        first: IntArray,
+        second: IntArray,
+        width: Int,
+        height: Int,
+        blockSize: Int = 8,
+        searchRadius: Int = 4,
+        consistencySigma: Float = 1.5f
+    ): MotionField {
+        require(consistencySigma.isFinite() && consistencySigma > 0f) {
+            "Consistency sigma must be finite and positive"
+        }
+        val forward = estimate(first, second, width, height, blockSize, searchRadius)
+        val backward = estimate(second, first, width, height, blockSize, searchRadius)
+        return applyForwardBackwardConsistency(forward, backward, consistencySigma)
+    }
+
+    /**
+     * Applies a Gaussian penalty to forward vectors whose reverse match does not
+     * return close to the original block center.
+     *
+     * Kept separate from estimation so tests and future decoders can validate or
+     * reuse consistency scoring with precomputed motion fields.
+     */
+    fun applyForwardBackwardConsistency(
+        forward: MotionField,
+        backward: MotionField,
+        consistencySigma: Float = 1.5f
+    ): MotionField {
+        require(consistencySigma.isFinite() && consistencySigma > 0f) {
+            "Consistency sigma must be finite and positive"
+        }
+        require(
+            forward.frameWidth == backward.frameWidth &&
+                forward.frameHeight == backward.frameHeight &&
+                forward.blockSize == backward.blockSize &&
+                forward.columns == backward.columns &&
+                forward.rows == backward.rows &&
+                forward.vectors.size == backward.vectors.size
+        ) {
+            "Forward and backward motion fields must have matching geometry"
+        }
+
+        val width = forward.frameWidth
+        val height = forward.frameHeight
+        val blockSize = forward.blockSize
+        val sigmaSquaredTwice = 2f * consistencySigma * consistencySigma
+
+        val correctedVectors = forward.vectors.map { vector ->
+            val blockCenterX = vector.blockX +
+                minOf(blockSize - 1, width - vector.blockX - 1) / 2f
+            val blockCenterY = vector.blockY +
+                minOf(blockSize - 1, height - vector.blockY - 1) / 2f
+            val destinationX = (blockCenterX + vector.dx)
+                .roundToInt().coerceIn(0, width - 1)
+            val destinationY = (blockCenterY + vector.dy)
+                .roundToInt().coerceIn(0, height - 1)
+
+            val reverseColumn = (destinationX / blockSize).coerceIn(0, backward.columns - 1)
+            val reverseRow = (destinationY / blockSize).coerceIn(0, backward.rows - 1)
+            val reverse = backward.vectors[reverseRow * backward.columns + reverseColumn]
+
+            val residualX = vector.dx + reverse.dx
+            val residualY = vector.dy + reverse.dy
+            val residualSquared = residualX * residualX + residualY * residualY
+            val consistencyWeight = exp(
+                -residualSquared.toFloat() / sigmaSquaredTwice
+            )
+            vector.copy(
+                confidence = (vector.confidence.coerceIn(0f, 1f) * consistencyWeight)
+                    .coerceIn(0f, 1f)
+            )
+        }
+
+        return forward.copy(vectors = correctedVectors)
     }
 
     private fun toLuma(frame: IntArray): ByteArray =
