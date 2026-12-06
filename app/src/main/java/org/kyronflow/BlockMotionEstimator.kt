@@ -20,7 +20,9 @@ internal object BlockMotionEstimator {
         val blockY: Int,
         val dx: Int,
         val dy: Int,
-        val meanAbsoluteError: Float
+        val meanAbsoluteError: Float,
+        /** Reliability in 0..1 from match uniqueness and photometric fit. */
+        val confidence: Float = 1f
     )
 
     data class MotionField(
@@ -67,6 +69,7 @@ internal object BlockMotionEstimator {
                 var bestDx = 0
                 var bestDy = 0
                 var bestSad = Long.MAX_VALUE
+                var secondBestSad = Long.MAX_VALUE
                 var bestMotionDistance = Long.MAX_VALUE
 
                 val minDx = maxOf(-searchRadius, -blockX)
@@ -82,24 +85,43 @@ internal object BlockMotionEstimator {
                             dx, dy
                         )
                         val motionDistance = dx.toLong() * dx + dy.toLong() * dy
-                        if (sad < bestSad ||
-                            (sad == bestSad && motionDistance < bestMotionDistance)
-                        ) {
+                        if (sad < bestSad) {
+                            secondBestSad = bestSad
                             bestSad = sad
                             bestMotionDistance = motionDistance
                             bestDx = dx
                             bestDy = dy
+                        } else {
+                            // Retain a second-best score even on ties. Equal
+                            // candidates mean the block has ambiguous texture.
+                            if (sad < secondBestSad) {
+                                secondBestSad = sad
+                            }
+                            if (sad == bestSad && motionDistance < bestMotionDistance) {
+                                bestMotionDistance = motionDistance
+                                bestDx = dx
+                                bestDy = dy
+                            }
                         }
                     }
                 }
 
                 val pixelCountInBlock = blockWidth * blockHeight
+                val meanError = bestSad.toFloat() / pixelCountInBlock
+                val uniqueness = if (secondBestSad == Long.MAX_VALUE) {
+                    1f
+                } else {
+                    ((secondBestSad - bestSad).toFloat() /
+                        secondBestSad.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
+                }
+                val photometricQuality = (1f - meanError / 255f).coerceIn(0f, 1f)
                 vectors += MotionVector(
                     blockX = blockX,
                     blockY = blockY,
                     dx = bestDx,
                     dy = bestDy,
-                    meanAbsoluteError = bestSad.toFloat() / pixelCountInBlock
+                    meanAbsoluteError = meanError,
+                    confidence = uniqueness * photometricQuality
                 )
             }
         }
