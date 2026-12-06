@@ -51,18 +51,11 @@ internal object VideoInterpolationProcessor {
             val durationMs = retriever.extractMetadata(
                 MediaMetadataRetriever.METADATA_KEY_DURATION
             )?.toLongOrNull()?.coerceAtLeast(0L)
-            val safeLatestStart = Long.MAX_VALUE / 1_000L - effectiveFrameIntervalMs
-            val requestedStart = requestedTimeMs.coerceIn(0L, safeLatestStart)
-            val firstTimeMs = if (durationMs != null && durationMs > 0L) {
-                requestedStart.coerceAtMost((durationMs - effectiveFrameIntervalMs).coerceAtLeast(0L))
-            } else {
-                requestedStart
-            }
-            val secondTimeMs = if (durationMs != null && durationMs > 0L) {
-                (firstTimeMs + effectiveFrameIntervalMs).coerceAtMost(durationMs)
-            } else {
-                firstTimeMs + frameIntervalMs
-            }
+            val (firstTimeMs, secondTimeMs) = VideoFrameTiming.framePair(
+                requestedTimeMs = requestedTimeMs,
+                durationMs = durationMs,
+                intervalMs = effectiveFrameIntervalMs
+            )
 
             val metadataWidth = retriever.extractMetadata(
                 MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH
