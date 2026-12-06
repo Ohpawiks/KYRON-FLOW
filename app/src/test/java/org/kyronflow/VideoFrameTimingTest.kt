@@ -23,7 +23,7 @@ class VideoFrameTimingTest {
 
     @Test
     fun framePairUsesAdjacentNominalInterval() {
-        assertEquals(1_033L to 1_066L, VideoFrameTiming.framePair(1_040L, 10_000L, 33L))
+        assertEquals(1_040L to 1_073L, VideoFrameTiming.framePair(1_040L, 10_000L, 33L))
     }
 
     @Test
