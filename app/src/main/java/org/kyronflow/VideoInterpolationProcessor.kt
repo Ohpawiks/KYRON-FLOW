@@ -192,18 +192,22 @@ internal object VideoInterpolationProcessor {
                 firstTimeMs * 1_000L,
                 targetWidth,
                 targetHeight,
-                maxDimension
+                maxDimension,
+                rotation
             )
             secondBitmap = decodeFrame(
                 retriever,
                 secondTimeMs * 1_000L,
                 targetWidth,
                 targetHeight,
-                maxDimension
+                maxDimension,
+                rotation
             )
 
             val first = firstBitmap
+                ?: throw IllegalStateException("Could not decode the first fallback frame")
             val second = secondBitmap
+                ?: throw IllegalStateException("Could not decode the second fallback frame")
             firstBitmap = null
             secondBitmap = null
 
@@ -249,7 +253,8 @@ internal object VideoInterpolationProcessor {
         timeUs: Long,
         targetWidth: Int,
         targetHeight: Int,
-        maxDimension: Int
+        maxDimension: Int,
+        rotationDegrees: Int
     ): Bitmap {
         val decoded = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             retriever.getScaledFrameAtTime(
@@ -284,7 +289,7 @@ internal object VideoInterpolationProcessor {
         if (argb !== scaled) scaled.recycle()
         if (decoded !== scaled) decoded.recycle()
 
-        val normalizedRotation = ((rotationFor(retriever) % 360) + 360) % 360
+        val normalizedRotation = ((rotationDegrees % 360) + 360) % 360
         if (normalizedRotation == 0) return argb
         val matrix = Matrix().apply { postRotate(normalizedRotation.toFloat()) }
         return Bitmap.createBitmap(
@@ -293,11 +298,6 @@ internal object VideoInterpolationProcessor {
             if (rotated !== argb) argb.recycle()
         }
     }
-
-    private fun rotationFor(retriever: MediaMetadataRetriever): Int =
-        retriever.extractMetadata(
-            MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION
-        )?.toIntOrNull() ?: 0
 
     private const val MAX_PROCESSING_DIMENSION = 480
     private const val DEFAULT_BLOCK_SIZE = 8
