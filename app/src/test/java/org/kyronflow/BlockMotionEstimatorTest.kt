@@ -323,4 +323,82 @@ class BlockMotionEstimatorTest {
         }
     }
 
+
+    @Test
+    fun earlyTerminatedSearchMatchesExhaustiveBestAndSecondBestScores() {
+        val width = 40
+        val height = 32
+        val blockX = 16
+        val blockY = 16
+        val blockSize = 8
+        val radius = 5
+        val first = IntArray(width * height)
+        val second = IntArray(width * height)
+
+        fun textureAt(x: Int, y: Int): Int {
+            var hash = (x * 73856093) xor (y * 19349663) xor -1640531527
+            hash = (hash xor (hash ushr 13)) * 1274126177
+            hash = hash xor (hash ushr 16)
+            return 32 + (hash and 0xBF)
+        }
+
+        for (y in 0 until height) {
+            for (x in 0 until width) {
+                first[y * width + x] = argbGray(textureAt(x, y))
+            }
+        }
+        // Translate the textured source by (+3, -2), leaving borders unused.
+        for (y in 2 until height) {
+            for (x in 0 until width - 3) {
+                second[(y - 2) * width + x + 3] = first[y * width + x]
+            }
+        }
+
+        val candidates = ArrayList<Triple<Long, Int, Int>>()
+        for (dy in -radius..radius) {
+            for (dx in -radius..radius) {
+                var sad = 0L
+                for (y in 0 until blockSize) {
+                    for (x in 0 until blockSize) {
+                        val a = first[(blockY + y) * width + blockX + x] and 0xFF
+                        val b = second[(blockY + dy + y) * width + blockX + dx + x] and 0xFF
+                        sad += kotlin.math.abs(a - b)
+                    }
+                }
+                candidates += Triple(sad, dx, dy)
+            }
+        }
+        val ranked = candidates.sortedWith(
+            compareBy<Triple<Long, Int, Int>> { it.first }
+                .thenBy { it.second.toLong() * it.second + it.third.toLong() * it.third }
+        )
+        val best = ranked[0]
+        val secondBestSad = ranked[1].first
+        val expectedMeanError = best.first.toFloat() / (blockSize * blockSize)
+        val uniqueness = (
+            (secondBestSad - best.first).toFloat() /
+                secondBestSad.coerceAtLeast(1L).toFloat()
+            ).coerceIn(0f, 1f)
+        val expectedConfidence = uniqueness * (1f - expectedMeanError / 255f)
+            .coerceIn(0f, 1f)
+
+        val field = BlockMotionEstimator.estimate(
+            first = first,
+            second = second,
+            width = width,
+            height = height,
+            blockSize = blockSize,
+            searchRadius = radius
+        )
+        val actual = field.vectors.first { it.blockX == blockX && it.blockY == blockY }
+
+        assertEquals(best.second, actual.dx)
+        assertEquals(best.third, actual.dy)
+        assertEquals(expectedMeanError, actual.meanAbsoluteError, 0.0001f)
+        assertEquals(expectedConfidence, actual.confidence, 0.0001f)
+    }
+
+    private fun argbGray(value: Int): Int =
+        (0xFF shl 24) or (value shl 16) or (value shl 8) or value
+
 }
