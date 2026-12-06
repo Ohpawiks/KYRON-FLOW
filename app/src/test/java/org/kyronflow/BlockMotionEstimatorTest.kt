@@ -398,6 +398,48 @@ class BlockMotionEstimatorTest {
         assertEquals(expectedConfidence, actual.confidence, 0.0001f)
     }
 
+
+    @Test
+    fun multiScaleBidirectionalPairKeepsOpposingForwardAndBackwardDirections() {
+        val width = 64
+        val height = 48
+        val shiftX = 4
+        val first = IntArray(width * height)
+        val second = IntArray(width * height)
+
+        fun textureAt(x: Int, y: Int): Int {
+            var hash = (x * 73856093) xor (y * 19349663) xor -1640531527
+            hash = (hash xor (hash ushr 13)) * 1274126177
+            hash = hash xor (hash ushr 16)
+            return 32 + (hash and 0xBF)
+        }
+
+        for (y in 0 until height) {
+            for (x in 0 until width) {
+                first[y * width + x] = argbGray(textureAt(x, y))
+                val value = if (x >= shiftX) textureAt(x - shiftX, y) else 0
+                second[y * width + x] = argbGray(value)
+            }
+        }
+
+        val pair = BlockMotionEstimator.estimateMultiScaleBidirectionalPair(
+            first = first,
+            second = second,
+            width = width,
+            height = height,
+            blockSize = 8,
+            searchRadius = 3,
+            pyramidLevels = 3
+        )
+        val forward = pair.forward.vectors.first { it.blockX == 24 && it.blockY == 16 }
+        val backward = pair.backward.vectors.first { it.blockX == 24 && it.blockY == 16 }
+
+        assertTrue("Forward flow should point into the second frame", forward.refinedDx > 3f)
+        assertTrue("Backward flow should point back into the first frame", backward.refinedDx < -3f)
+        assertTrue(forward.confidence > 0f)
+        assertTrue(backward.confidence > 0f)
+    }
+
     private fun argbGray(value: Int): Int =
         (0xFF shl 24) or (value shl 16) or (value shl 8) or value
 
