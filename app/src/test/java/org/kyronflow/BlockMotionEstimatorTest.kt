@@ -217,8 +217,14 @@ class BlockMotionEstimatorTest {
         val height = 24
         val first = IntArray(width * height)
         val second = IntArray(width * height)
-        fun valueAt(x: Int, y: Int): Int =
-            (20 + 3 * x + 4 * y + ((x * y) % 5)).coerceIn(0, 255)
+        fun valueAt(x: Int, y: Int): Int {
+            // A deterministic, non-repeating texture gives the matcher a clear
+            // spatial signal without relying on a random seed.
+            var hash = (x * 73856093) xor (y * 19349663) xor -1640531527
+            hash = (hash xor (hash ushr 13)) * 1274126177
+            hash = hash xor (hash ushr 16)
+            return 32 + (hash and 0xBF)
+        }
 
         for (y in 0 until height) {
             for (x in 0 until width) {
