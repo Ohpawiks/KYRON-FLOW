@@ -200,4 +200,28 @@ class MotionCompensatedFrameInterpolatorTest {
     private fun argbGray(value: Int): Int =
         (0xFF shl 24) or (value shl 16) or (value shl 8) or value
 
+    @Test
+    fun interpolatorUsesFractionalMotionDisplacement() {
+        val first = grayscale(0, 0, 200, 0, 0)
+        val second = grayscale(0, 0, 0, 0, 200)
+        val integerField = constantField(
+            width = 5, height = 1, blockSize = 5, dx = 2, dy = 0
+        )
+        val fractionalField = integerField.copy(
+            vectors = integerField.vectors.map { it.copy(refinedDx = 2.5f) }
+        )
+
+        val integerOutput = MotionCompensatedFrameInterpolator.interpolate(
+            first, second, integerField, 0.5f
+        )
+        val fractionalOutput = MotionCompensatedFrameInterpolator.interpolate(
+            first, second, fractionalField, 0.5f
+        )
+
+        assertEquals(0xFFC8C8C8.toInt(), integerOutput[3])
+        assertEquals(0xFFB0B0B0.toInt(), fractionalOutput[3])
+        assertTrue(fractionalOutput[3] != integerOutput[3])
+    }
+
+
 }
