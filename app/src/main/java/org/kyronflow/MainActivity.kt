@@ -2,7 +2,6 @@ package org.kyronflow
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -323,6 +322,8 @@ private fun KyronFlowHome() {
                     onClick = {
                         val uri = selectedUri ?: return@Button
                         val requestedTimeMs = playheadMs
+                        exoPlayer.pause()
+                        isPlaying = false
                         isGenerating = true
                         processingMessage = "Decoding nearby frames…"
                         coroutineScope.launch {
