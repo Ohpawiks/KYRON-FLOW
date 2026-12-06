@@ -31,7 +31,7 @@ internal object VideoFrameTiming {
             "Frame interval must be between 1 and 1000 ms"
         }
 
-        val latestSafeTime = Long.MAX_VALUE / 1_000L
+        val latestSafeTime = Long.MAX_VALUE / 1_000L - intervalMs
         val requested = requestedTimeMs.coerceIn(0L, latestSafeTime)
         val duration = durationMs?.takeIf { it >= 0L }
         val clampedRequest = duration?.let { requested.coerceAtMost(it) } ?: requested
