@@ -5,7 +5,7 @@ plugins {
 }
 android {
     namespace = "org.kyronflow"
-    compileSdk = 36
+    compileSdk = 37
     defaultConfig {
         applicationId = "org.kyronflow.flow"
         minSdk = 23
