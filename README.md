@@ -30,7 +30,7 @@ Those processing features are intentionally shown as planned, not as working con
 ## Build
 Requirements: JDK 17, Android SDK 36, and Gradle 8.13.
 
-Run gradle --no-daemon testDebugUnitTest assembleDebug from the repository root. The debug APK is generated at app/build/outputs/apk/debug/app-debug.apk.
+Run `gradle --no-daemon testDebugUnitTest assembleDebug` from the repository root. The debug APK is generated at `app/build/outputs/apk/debug/app-debug.apk`.
 
 GitHub Actions builds the debug APK and uploads it as a workflow artifact on pushes, pull requests, and manual workflow runs.
 
