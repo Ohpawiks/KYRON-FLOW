@@ -135,4 +135,46 @@ class MotionCompensatedFrameInterpolatorTest {
             vectors = vectors
         )
     }
+    @Test
+    fun estimatorAndInterpolatorTogetherReconstructTranslatedTextureAtMidpoint() {
+        val width = 24
+        val height = 16
+        val first = IntArray(width * height)
+        val second = IntArray(width * height)
+
+        for (y in 0 until height) {
+            for (x in 0 until width) {
+                val value = (x * 61 + y * 97 + x * y * 23) and 0xFF
+                first[y * width + x] = argbGray(value)
+            }
+        }
+        for (y in 0 until height) {
+            for (x in 2 until width) {
+                second[y * width + x] = first[y * width + x - 2]
+            }
+        }
+
+        val motion = BlockMotionEstimator.estimate(
+            first = first,
+            second = second,
+            width = width,
+            height = height,
+            blockSize = 4,
+            searchRadius = 3
+        )
+        val midpoint = MotionCompensatedFrameInterpolator.interpolate(
+            first = first,
+            second = second,
+            motionField = motion,
+            timestamp = 0.5f
+        )
+
+        // In the textured interior, a two-pixel translation should land one
+        // pixel forward at the temporal midpoint.
+        assertEquals(first[8 * width + 9], midpoint[8 * width + 10])
+    }
+
+    private fun argbGray(value: Int): Int =
+        (0xFF shl 24) or (value shl 16) or (value shl 8) or value
+
 }
