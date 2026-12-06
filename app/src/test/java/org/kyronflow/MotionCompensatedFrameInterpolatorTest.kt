@@ -207,6 +207,43 @@ class MotionCompensatedFrameInterpolatorTest {
         assertEquals(0xFFC8C8C8.toInt(), output[3])
     }
 
+
+    @Test
+    fun edgeAwareMotionSamplingPrefersNearbyBlockWithDistinctFlow() {
+        val width = 16
+        val height = 16
+        val first = IntArray(width * height) { index ->
+            argbGray((index % width) * 10)
+        }
+        val second = IntArray(width * height) { 0xFF000000.toInt() }
+        val base = constantField(
+            width = width,
+            height = height,
+            blockSize = 8,
+            dx = 0,
+            dy = 0
+        )
+        val field = base.copy(
+            vectors = listOf(
+                base.vectors[0].copy(dx = 4, refinedDx = 4f),
+                base.vectors[1].copy(dx = -4, refinedDx = -4f),
+                base.vectors[2].copy(dx = 4, refinedDx = 4f),
+                base.vectors[3].copy(dx = -4, refinedDx = -4f)
+            )
+        )
+
+        val output = MotionCompensatedFrameInterpolator.interpolate(
+            first = first,
+            second = second,
+            motionField = field,
+            timestamp = 0.5f
+        )
+
+        // Pixel x=9 is nearer to the right-hand block. Its -4px motion should
+        // dominate instead of being averaged almost to zero by the +4px block.
+        assertTrue(output[8 * width + 9] > 49)
+    }
+
     private fun grayscale(vararg values: Int): IntArray =
         IntArray(values.size) { index ->
             val value = values[index]
