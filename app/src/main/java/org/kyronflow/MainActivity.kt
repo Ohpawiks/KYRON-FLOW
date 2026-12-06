@@ -54,6 +54,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import org.kyronflow.ui.theme.KyronFlowTheme
@@ -83,6 +84,8 @@ private fun KyronFlowHome() {
     var selectedName by rememberSaveable { mutableStateOf<String?>(null) }
     var videoInfo by remember { mutableStateOf<VideoInfo?>(null) }
     var playbackSpeed by rememberSaveable { mutableStateOf(1f) }
+    var playheadMs by remember { mutableStateOf(0L) }
+    var isPlaying by remember { mutableStateOf(false) }
 
     val exoPlayer = remember(context) {
         ExoPlayer.Builder(context).build()
@@ -94,6 +97,16 @@ private fun KyronFlowHome() {
 
     LaunchedEffect(playbackSpeed) {
         exoPlayer.setPlaybackSpeed(playbackSpeed)
+    }
+
+    LaunchedEffect(exoPlayer, selectedUri) {
+        playheadMs = 0L
+        isPlaying = false
+        while (true) {
+            playheadMs = exoPlayer.currentPosition.coerceAtLeast(0L)
+            isPlaying = exoPlayer.isPlaying
+            delay(200L)
+        }
     }
 
     val videoPicker = rememberLauncherForActivityResult(
@@ -180,6 +193,21 @@ private fun KyronFlowHome() {
                     }
                 }
             }
+
+            PlaybackTimelineControls(
+                positionMs = playheadMs,
+                durationMs = videoInfo?.durationMs ?: 0L,
+                isPlaying = isPlaying,
+                onSeek = { position ->
+                    val safePosition = clampSeekPosition(position, videoInfo?.durationMs ?: 0L)
+                    exoPlayer.seekTo(safePosition)
+                    playheadMs = safePosition
+                },
+                onTogglePlayback = {
+                    if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                    isPlaying = exoPlayer.isPlaying
+                }
+            )
 
             PlaybackSpeedControls(
                 selectedSpeed = playbackSpeed,
