@@ -1,3 +1,5 @@
+# Archived original Kivy UI prototype. The active Android app now lives under app/.
+
 from kivy.app import App
 from kivy.core.window import Window
 from kivy.metrics import dp
