@@ -4,7 +4,7 @@ A mobile-first video motion studio for Android.
 
 KYRON FLOW is a native Android application built with Kotlin, Jetpack Compose, and AndroidX Media3. The original Kivy screen is preserved under `archive/kivy-prototype/`; the native project under `app/` is the active application.
 
-## Current build: 0.6.0 — Interpolation confidence and export timeline planning
+## Current build: 0.7.0 — Bidirectional, confidence-weighted interpolation preview
 
 Working:
 - Import videos through Android's system document picker and retain read access.
@@ -19,17 +19,20 @@ Working:
 - Estimate block motion using an in-app CPU block-matching implementation with local parabolic sub-pixel refinement.
 - Calculate block-motion confidence from best-match uniqueness and photometric error.
 - Reduce the influence of low-confidence motion vectors during frame warping.
-- Estimate motion in both directions and penalize vectors whose reverse matches fail to return near their source blocks.
+- Estimate and retain separate forward and backward motion fields across both directions of the frame pair.
+- Penalize vectors whose reverse matches fail to return near their source blocks, while preserving both corrected directional fields for rendering.
 - Estimate motion coarse-to-fine across a compact image pyramid, scaling coarse displacement predictions into finer search windows to recover larger movement.
-- Generate a single motion-compensated intermediate-frame preview.
+- Inverse-warp the first and second source frames with their own directional motion fields rather than assuming the two flows are exact opposites.
+- Weight the two warped source samples using their direction-specific motion confidence, with a stable temporal cross-fade when neither direction is reliable.
+- Generate a single bidirectional, motion-compensated intermediate-frame preview.
 - Plan constant-frame-rate output timestamps using rational frame rates, including fractional rates such as 30000/1001.
 - Map planned output timestamps to actual source presentation-timestamp pairs, including variable-frame-rate source timing.
 - Run pixel extraction, motion estimation, and interpolation away from the UI thread.
-- Unit tests cover timing, timestamp selection, motion confidence, frame interpolation, and output frame scheduling.
+- Unit tests cover timing, timestamp selection, exhaustive-reference validation of the early-exit matcher, opposing forward/backward motion, confidence-weighted frame interpolation, and output frame scheduling.
 
 ## Interpolation limitations
 
-The current interpolation engine is an original, experimental CPU implementation. It uses integer-window block matching in both directions, local parabolic sub-pixel refinement, a forward/backward consistency penalty, interpolated motion vectors, bilinear sampling, confidence weighting, and inverse warping. The consistency check reduces trust in vectors that do not approximately reverse, but it is not a complete occlusion model. The engine is not dense optical flow or a trained neural model. Occlusions, repeated textures, fast motion, and block boundaries can still reduce quality.
+The current interpolation engine is an original, experimental CPU implementation. It uses integer-window block matching in both directions, local parabolic sub-pixel refinement, a forward/backward consistency penalty, separate inverse warps for each source frame, confidence-weighted source compositing, interpolated motion vectors, and bilinear sampling. These directional confidence signals can reduce ghosting when one source path is less reliable, but they are only an approximate occlusion cue—not a complete visibility or disocclusion model. The engine is not dense optical flow or a trained neural model. Occlusions, repeated textures, fast motion, and block boundaries can still reduce quality.
 
 The MediaCodec path decodes sequentially and uses actual output presentation timestamps for pair selection. It captures frames through an ImageReader surface and converts YUV_420_888 pixels to ARGB. Device codec compatibility and colour conversion can vary, so the app keeps a retriever fallback.
 
