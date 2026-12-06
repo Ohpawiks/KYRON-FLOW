@@ -57,6 +57,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -333,12 +334,20 @@ private fun KyronFlowHome() {
                                     uri = uri,
                                     requestedTimeMs = requestedTimeMs
                                 )
-                                generatedFrame?.bitmap?.recycle()
-                                generatedFrame = result
-                                processingMessage =
-                                    "Created ${result.processingWidth} × ${result.processingHeight} midpoint from ${result.firstFrameTimeMs}–${result.secondFrameTimeMs} ms"
+                                if (selectedUri == uri) {
+                                    generatedFrame?.bitmap?.recycle()
+                                    generatedFrame = result
+                                    processingMessage =
+                                        "Created ${result.processingWidth} × ${result.processingHeight} midpoint from ${result.firstFrameTimeMs}–${result.secondFrameTimeMs} ms"
+                                } else {
+                                    result.bitmap.recycle()
+                                }
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
                             } catch (error: Exception) {
-                                processingMessage = error.message ?: "Frame interpolation failed"
+                                if (selectedUri == uri) {
+                                    processingMessage = error.message ?: "Frame interpolation failed"
+                                }
                             } finally {
                                 isGenerating = false
                             }
