@@ -316,7 +316,7 @@ private fun KyronFlowHome() {
             }
 
             Text(
-                text = "KYRON FLOW  •  NATIVE ANDROID  •  BUILD 0.3.0",
+                text = "KYRON FLOW  •  NATIVE ANDROID  •  BUILD 0.4.0",
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 6.dp),
