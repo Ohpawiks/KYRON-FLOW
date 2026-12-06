@@ -336,7 +336,7 @@ private fun KyronFlowHome() {
                                 generatedFrame?.bitmap?.recycle()
                                 generatedFrame = result
                                 processingMessage =
-                                    "Created \${result.processingWidth} × \${result.processingHeight} midpoint from \${result.firstFrameTimeMs}–\${result.secondFrameTimeMs} ms"
+                                    "Created ${result.processingWidth} × ${result.processingHeight} midpoint from ${result.firstFrameTimeMs}–${result.secondFrameTimeMs} ms"
                             } catch (error: Exception) {
                                 processingMessage = error.message ?: "Frame interpolation failed"
                             } finally {
