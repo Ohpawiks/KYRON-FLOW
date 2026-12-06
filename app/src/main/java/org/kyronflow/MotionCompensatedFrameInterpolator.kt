@@ -156,19 +156,59 @@ internal object MotionCompensatedFrameInterpolator {
         val bottomLeftWeight = leftWeight * bottomWeight * bottomLeft.confidence.coerceIn(0f, 1f)
         val bottomRightWeight = rightWeight * bottomWeight * bottomRight.confidence.coerceIn(0f, 1f)
 
+        // Pick the strongest spatially relevant vector as a local motion anchor.
+        // Neighbours with very different flow are likely on another surface, so
+        // reduce their influence rather than averaging across the motion edge.
+        var anchorDx = topLeft.refinedDx
+        var anchorDy = topLeft.refinedDy
+        var anchorWeight = topLeftWeight
+        if (topRightWeight > anchorWeight) {
+            anchorDx = topRight.refinedDx
+            anchorDy = topRight.refinedDy
+            anchorWeight = topRightWeight
+        }
+        if (bottomLeftWeight > anchorWeight) {
+            anchorDx = bottomLeft.refinedDx
+            anchorDy = bottomLeft.refinedDy
+            anchorWeight = bottomLeftWeight
+        }
+        if (bottomRightWeight > anchorWeight) {
+            anchorDx = bottomRight.refinedDx
+            anchorDy = bottomRight.refinedDy
+        }
+
+        val topLeftDx = topLeft.refinedDx - anchorDx
+        val topLeftDy = topLeft.refinedDy - anchorDy
+        val topRightDx = topRight.refinedDx - anchorDx
+        val topRightDy = topRight.refinedDy - anchorDy
+        val bottomLeftDx = bottomLeft.refinedDx - anchorDx
+        val bottomLeftDy = bottomLeft.refinedDy - anchorDy
+        val bottomRightDx = bottomRight.refinedDx - anchorDx
+        val bottomRightDy = bottomRight.refinedDy - anchorDy
+
+        val edgeTopLeftWeight = topLeftWeight /
+            (1f + (topLeftDx * topLeftDx + topLeftDy * topLeftDy) / MOTION_EDGE_SCALE_SQUARED)
+        val edgeTopRightWeight = topRightWeight /
+            (1f + (topRightDx * topRightDx + topRightDy * topRightDy) / MOTION_EDGE_SCALE_SQUARED)
+        val edgeBottomLeftWeight = bottomLeftWeight /
+            (1f + (bottomLeftDx * bottomLeftDx + bottomLeftDy * bottomLeftDy) / MOTION_EDGE_SCALE_SQUARED)
+        val edgeBottomRightWeight = bottomRightWeight /
+            (1f + (bottomRightDx * bottomRightDx + bottomRightDy * bottomRightDy) / MOTION_EDGE_SCALE_SQUARED)
+
         val confidence = (
-            topLeftWeight + topRightWeight + bottomLeftWeight + bottomRightWeight
+            edgeTopLeftWeight + edgeTopRightWeight +
+                edgeBottomLeftWeight + edgeBottomRightWeight
             ).coerceIn(0f, 1f)
-        // The weighted sum is equivalent to confidence-normalized vector
-        // interpolation followed by confidence damping, without a division.
-        val dx = topLeft.refinedDx * topLeftWeight +
-            topRight.refinedDx * topRightWeight +
-            bottomLeft.refinedDx * bottomLeftWeight +
-            bottomRight.refinedDx * bottomRightWeight
-        val dy = topLeft.refinedDy * topLeftWeight +
-            topRight.refinedDy * topRightWeight +
-            bottomLeft.refinedDy * bottomLeftWeight +
-            bottomRight.refinedDy * bottomRightWeight
+        // Edge-aware weighted motion also reduces confidence where neighbouring
+        // blocks strongly disagree, allowing the source blend to be more cautious.
+        val dx = topLeft.refinedDx * edgeTopLeftWeight +
+            topRight.refinedDx * edgeTopRightWeight +
+            bottomLeft.refinedDx * edgeBottomLeftWeight +
+            bottomRight.refinedDx * edgeBottomRightWeight
+        val dy = topLeft.refinedDy * edgeTopLeftWeight +
+            topRight.refinedDy * edgeTopRightWeight +
+            bottomLeft.refinedDy * edgeBottomLeftWeight +
+            bottomRight.refinedDy * edgeBottomRightWeight
         destination[0] = dx
         destination[1] = dy
         destination[2] = confidence
@@ -223,4 +263,5 @@ internal object MotionCompensatedFrameInterpolator {
     }
 
     private const val MIN_CONFIDENCE_WEIGHT = 0.0001f
+    private const val MOTION_EDGE_SCALE_SQUARED = 4f
 }
