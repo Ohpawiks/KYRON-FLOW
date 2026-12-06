@@ -103,23 +103,31 @@ internal object MotionCompensatedFrameInterpolator {
         val bottomLeft = field.vectors[bottom * field.columns + left]
         val bottomRight = field.vectors[bottom * field.columns + right]
 
-        val topDx = lerp(topLeft.refinedDx, topRight.refinedDx, horizontal)
-        val bottomDx = lerp(bottomLeft.refinedDx, bottomRight.refinedDx, horizontal)
-        val topDy = lerp(topLeft.refinedDy, topRight.refinedDy, horizontal)
-        val bottomDy = lerp(bottomLeft.refinedDy, bottomRight.refinedDy, horizontal)
-        val topConfidence = lerp(
-            topLeft.confidence, topRight.confidence, horizontal
-        )
-        val bottomConfidence = lerp(
-            bottomLeft.confidence, bottomRight.confidence, horizontal
-        )
+        // Blend each vector with its own confidence before combining the
+        // neighbours. Interpolating motion and confidence separately can let
+        // an unreliable vector cancel a trustworthy one at object boundaries.
+        val leftWeight = 1f - horizontal
+        val rightWeight = horizontal
+        val topWeight = 1f - vertical
+        val bottomWeight = vertical
+        val topLeftWeight = leftWeight * topWeight * topLeft.confidence.coerceIn(0f, 1f)
+        val topRightWeight = rightWeight * topWeight * topRight.confidence.coerceIn(0f, 1f)
+        val bottomLeftWeight = leftWeight * bottomWeight * bottomLeft.confidence.coerceIn(0f, 1f)
+        val bottomRightWeight = rightWeight * bottomWeight * bottomRight.confidence.coerceIn(0f, 1f)
 
-        val confidence = lerp(topConfidence, bottomConfidence, vertical)
-            .coerceIn(0f, 1f)
-        // Ambiguous or poor block matches are damped toward zero motion rather
-        // than being allowed to drag pixels along an unreliable vector.
-        val dx = lerp(topDx, bottomDx, vertical) * confidence
-        val dy = lerp(topDy, bottomDy, vertical) * confidence
+        val confidence = (
+            topLeftWeight + topRightWeight + bottomLeftWeight + bottomRightWeight
+            ).coerceIn(0f, 1f)
+        // The weighted sum is equivalent to confidence-normalized vector
+        // interpolation followed by confidence damping, without a division.
+        val dx = topLeft.refinedDx * topLeftWeight +
+            topRight.refinedDx * topRightWeight +
+            bottomLeft.refinedDx * bottomLeftWeight +
+            bottomRight.refinedDx * bottomRightWeight
+        val dy = topLeft.refinedDy * topLeftWeight +
+            topRight.refinedDy * topRightWeight +
+            bottomLeft.refinedDy * bottomLeftWeight +
+            bottomRight.refinedDy * bottomRightWeight
         return (dx.toRawBits().toLong() shl 32) or (dy.toRawBits().toLong() and 0xFFFFFFFFL)
     }
 
