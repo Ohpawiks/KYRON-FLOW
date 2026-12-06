@@ -57,13 +57,15 @@ internal object MotionCompensatedFrameInterpolator {
         for (y in 0 until height) {
             for (x in 0 until width) {
                 val motion = motionAt(motionField, x.toFloat(), y.toFloat())
+                val motionX = Float.fromBits((motion shr 32).toInt())
+                val motionY = Float.fromBits(motion.toInt())
 
                 // The first image moves forward by progress * motion.
                 // The second image is sampled backward by the remaining motion.
-                val firstX = x - progress * motion.first
-                val firstY = y - progress * motion.second
-                val secondX = x + (1f - progress) * motion.first
-                val secondY = y + (1f - progress) * motion.second
+                val firstX = x - progress * motionX
+                val firstY = y - progress * motionY
+                val secondX = x + (1f - progress) * motionX
+                val secondY = y + (1f - progress) * motionY
 
                 val firstSample = sampleBilinear(
                     first, width, height, firstX, firstY, widthLast, heightLast
@@ -81,7 +83,7 @@ internal object MotionCompensatedFrameInterpolator {
         field: BlockMotionEstimator.MotionField,
         x: Float,
         y: Float
-    ): Pair<Float, Float> {
+    ): Long {
         // Motion vectors are located at block centers; interpolate the grid so
         // adjacent blocks do not produce abrupt full-strength vector steps.
         val gridX = ((x - field.blockSize / 2f) / field.blockSize)
@@ -106,10 +108,9 @@ internal object MotionCompensatedFrameInterpolator {
         val topDy = lerp(topLeft.dy.toFloat(), topRight.dy.toFloat(), horizontal)
         val bottomDy = lerp(bottomLeft.dy.toFloat(), bottomRight.dy.toFloat(), horizontal)
 
-        return Pair(
-            lerp(topDx, bottomDx, vertical),
-            lerp(topDy, bottomDy, vertical)
-        )
+        val dx = lerp(topDx, bottomDx, vertical)
+        val dy = lerp(topDy, bottomDy, vertical)
+        return (dx.toRawBits().toLong() shl 32) or (dy.toRawBits().toLong() and 0xFFFFFFFFL)
     }
 
     private fun sampleBilinear(
