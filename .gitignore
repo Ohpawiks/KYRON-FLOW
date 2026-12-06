@@ -1,11 +1,18 @@
-__pycache__/
-*.py[cod]
-.venv/
-venv/
-.buildozer/
-bin/
+# Gradle / Android
 .gradle/
+build/
+**/build/
+local.properties
+*.iml
 .idea/
-.vscode/
+.kotlin/
+captures/
+.externalNativeBuild/
+.cxx/
 *.apk
 *.aab
+
+# IDE / OS
+.vscode/
+.DS_Store
+Thumbs.db
