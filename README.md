@@ -4,12 +4,14 @@ A mobile-first video motion studio for Android.
 
 KYRON FLOW is being built as a native Android application with Kotlin, Jetpack Compose, and AndroidX Media3. The original Kivy screen was a visual prototype; the native project under app/ is now the active application.
 
-## Current build: 0.2.0 — Native foundation
+## Current build: 0.3.0 — Native playback + motion inspection
 
 Working in this milestone:
 - Import a video through Android's system document picker.
 - Keep access to the selected document using a persistable read grant.
+- Restore the selected clip and preview rate when Android recreates the activity.
 - Preview and play the selected clip with Media3 ExoPlayer.
+- Inspect movement at 0.25×, 0.5×, 1×, and 2× preview playback speeds.
 - Read basic clip metadata (duration and resolution).
 - Run unit tests for the duration formatter.
 
@@ -18,7 +20,7 @@ Not implemented yet:
 - Motion-blur processing.
 - Render queue and video export.
 
-Those processing features are intentionally shown as planned, not as working controls. A real interpolation engine requires frame-level processing; simply changing playback speed or writing a higher FPS metadata value would not create new frames.
+Preview speed only changes how the source clip is played in the monitor. It does not generate new frames or change the exported video. The processing features above remain planned until a real frame-processing and export pipeline is implemented.
 
 ## Tech stack
 - Kotlin
