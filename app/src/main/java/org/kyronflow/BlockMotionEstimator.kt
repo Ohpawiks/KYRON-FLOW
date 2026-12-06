@@ -126,7 +126,8 @@ internal object BlockMotionEstimator {
                         val sad = calculateSad(
                             firstLuma, secondLuma, width,
                             blockX, blockY, blockWidth, blockHeight,
-                            dx, dy
+                            dx, dy,
+                            abortAbove = secondBestSad
                         )
                         val motionDistance = dx.toLong() * dx + dy.toLong() * dy
                         if (sad < bestSad) {
@@ -500,7 +501,8 @@ internal object BlockMotionEstimator {
         blockWidth: Int,
         blockHeight: Int,
         dx: Int,
-        dy: Int
+        dy: Int,
+        abortAbove: Long = Long.MAX_VALUE
     ): Long {
         var sad = 0L
         for (y in 0 until blockHeight) {
@@ -510,6 +512,12 @@ internal object BlockMotionEstimator {
                 val firstValue = first[firstRow + x].toInt() and 0xFF
                 val secondValue = second[secondRow + x].toInt() and 0xFF
                 sad += abs(firstValue - secondValue)
+                // Once the partial SAD is already worse than the current
+                // second-best complete match, this candidate cannot affect
+                // either the winner or confidence score. Stop scanning it.
+                if (abortAbove < Long.MAX_VALUE && sad > abortAbove) {
+                    return abortAbove + 1L
+                }
             }
         }
         return sad
