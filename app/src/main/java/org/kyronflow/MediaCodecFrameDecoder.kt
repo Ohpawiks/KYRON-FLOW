@@ -3,7 +3,6 @@ package org.kyronflow
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageFormat
-import android.graphics.Matrix
 import android.media.Image
 import android.media.ImageReader
 import android.media.MediaCodec
@@ -96,12 +95,6 @@ internal object MediaCodecFrameDecoder {
                 "This video resolution is too large for the current preview decoder"
             }
 
-            val rotation = if (format.containsKey(MediaFormat.KEY_ROTATION)) {
-                format.getInteger(MediaFormat.KEY_ROTATION)
-            } else {
-                0
-            }
-
             val targetTimeUs = requestedTimeMs
                 .coerceAtLeast(0L)
                 .coerceAtMost(Long.MAX_VALUE / 1_000L) * 1_000L
@@ -156,12 +149,13 @@ internal object MediaCodecFrameDecoder {
                             inputEnded = true
                         } else {
                             val sampleTimeUs = extractor.sampleTime
+                            val codecFlags = mapSampleFlagsToCodecFlags(extractor.sampleFlags)
                             decoder.queueInputBuffer(
                                 inputIndex,
                                 0,
                                 sampleSize,
                                 sampleTimeUs.coerceAtLeast(0L),
-                                extractor.sampleFlags
+                                codecFlags
                             )
                             extractor.advance()
                         }
@@ -186,7 +180,7 @@ internal object MediaCodecFrameDecoder {
                                     "Decoder signalled an image but no frame was available"
                                 )
                             val bitmap = try {
-                                imageToBitmap(image, maxDimension, rotation)
+                                imageToBitmap(image, maxDimension)
                             } finally {
                                 image.close()
                             }
@@ -245,6 +239,33 @@ internal object MediaCodecFrameDecoder {
         }
     }
 
+    /**
+     * MediaExtractor and MediaCodec use different bit values for partial-frame
+     * flags. Never forward extractor flags verbatim: ENCRYPTED (0x2) would be
+     * misread as CODEC_CONFIG, and PARTIAL_FRAME (0x4) would be misread as EOS.
+     */
+    private fun mapSampleFlagsToCodecFlags(sampleFlags: Int): Int {
+        require(sampleFlags and MediaExtractor.SAMPLE_FLAG_ENCRYPTED == 0) {
+            "Encrypted video samples are not supported by this preview decoder"
+        }
+
+        var codecFlags = if (
+            sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0
+        ) {
+            MediaCodec.BUFFER_FLAG_KEY_FRAME
+        } else {
+            0
+        }
+
+        if (sampleFlags and PARTIAL_FRAME_SAMPLE_FLAG != 0) {
+            check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                "Partial video samples require Android 8.0 or newer"
+            }
+            codecFlags = codecFlags or MediaCodec.BUFFER_FLAG_PARTIAL_FRAME
+        }
+        return codecFlags
+    }
+
     private suspend fun awaitImage(imageReady: Semaphore) {
         val deadline = SystemClock.uptimeMillis() + IMAGE_TIMEOUT_MS
         while (!imageReady.tryAcquire(100L, TimeUnit.MILLISECONDS)) {
@@ -257,8 +278,7 @@ internal object MediaCodecFrameDecoder {
 
     private fun imageToBitmap(
         image: Image,
-        maxDimension: Int,
-        rotationDegrees: Int
+        maxDimension: Int
     ): Bitmap {
         require(image.format == ImageFormat.YUV_420_888) {
             "The video decoder returned an unsupported image format"
@@ -324,23 +344,12 @@ internal object MediaCodecFrameDecoder {
         )
         bitmap.setPixels(pixels, 0, outputWidth, 0, 0, outputWidth, outputHeight)
 
-        val normalizedRotation = ((rotationDegrees % 360) + 360) % 360
-        if (normalizedRotation == 0) return bitmap
-
-        val matrix = Matrix().apply { postRotate(normalizedRotation.toFloat()) }
-        return Bitmap.createBitmap(
-            bitmap,
-            0,
-            0,
-            bitmap.width,
-            bitmap.height,
-            matrix,
-            true
-        ).also { rotated ->
-            if (rotated !== bitmap) bitmap.recycle()
-        }
+        // MediaCodec applies crop and rotation when rendering to a Surface.
+        // Do not rotate the ImageReader pixels a second time.
+        return bitmap
     }
 
+    private const val PARTIAL_FRAME_SAMPLE_FLAG = 4
     private const val CODEC_TIMEOUT_US = 10_000L
     private const val IMAGE_TIMEOUT_MS = 5_000L
     private const val IMAGE_READER_MAX_IMAGES = 2
