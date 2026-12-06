@@ -23,7 +23,8 @@ internal object MotionCompensatedFrameInterpolator {
         first: IntArray,
         second: IntArray,
         motionField: BlockMotionEstimator.MotionField,
-        timestamp: Float
+        timestamp: Float,
+        backwardMotionField: BlockMotionEstimator.MotionField? = null
     ): IntArray {
         require(timestamp.isFinite()) { "Timestamp must be finite" }
         require(first.size == second.size) { "Frames must contain the same number of pixels" }
@@ -45,6 +46,18 @@ internal object MotionCompensatedFrameInterpolator {
         require(motionField.vectors.size == expectedColumns * expectedRows) {
             "Motion field must contain one vector per block"
         }
+        backwardMotionField?.let { backward ->
+            require(
+                backward.frameWidth == width &&
+                    backward.frameHeight == height &&
+                    backward.blockSize == motionField.blockSize &&
+                    backward.columns == expectedColumns &&
+                    backward.rows == expectedRows &&
+                    backward.vectors.size == expectedColumns * expectedRows
+            ) {
+                "Backward motion field must match the forward field geometry"
+            }
+        }
 
         val progress = timestamp.coerceIn(0f, 1f)
         if (progress == 0f) return first.copyOf()
@@ -56,16 +69,25 @@ internal object MotionCompensatedFrameInterpolator {
 
         for (y in 0 until height) {
             for (x in 0 until width) {
-                val motion = motionAt(motionField, x.toFloat(), y.toFloat())
-                val motionX = Float.fromBits((motion shr 32).toInt())
-                val motionY = Float.fromBits(motion.toInt())
+                val forward = motionAt(motionField, x.toFloat(), y.toFloat())
+                val forwardX = Float.fromBits((forward shr 32).toInt())
+                val forwardY = Float.fromBits(forward.toInt())
 
-                // The first image moves forward by progress * motion.
-                // The second image is sampled backward by the remaining motion.
-                val firstX = x - progress * motionX
-                val firstY = y - progress * motionY
-                val secondX = x + (1f - progress) * motionX
-                val secondY = y + (1f - progress) * motionY
+                // The forward field is measured in first-frame coordinates.
+                // When available, the backward field is measured independently
+                // in second-frame coordinates and avoids assuming symmetric flow.
+                val backward = backwardMotionField?.let {
+                    motionAt(it, x.toFloat(), y.toFloat())
+                }
+                val backwardX = backward?.let { Float.fromBits((it shr 32).toInt()) }
+                    ?: -forwardX
+                val backwardY = backward?.let { Float.fromBits(it.toInt()) }
+                    ?: -forwardY
+
+                val firstX = x - progress * forwardX
+                val firstY = y - progress * forwardY
+                val secondX = x - (1f - progress) * backwardX
+                val secondY = y - (1f - progress) * backwardY
 
                 val firstSample = sampleBilinear(
                     first, width, height, firstX, firstY, widthLast, heightLast
