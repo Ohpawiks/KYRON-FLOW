@@ -16,6 +16,12 @@ import kotlin.math.roundToInt
  */
 internal object MotionCompensatedFrameInterpolator {
 
+    private data class MotionSample(
+        val dx: Float,
+        val dy: Float,
+        val confidence: Float
+    )
+
     /**
      * @param timestamp position between source frames; 0 returns [first], 1 returns [second]
      */
@@ -70,24 +76,22 @@ internal object MotionCompensatedFrameInterpolator {
         for (y in 0 until height) {
             for (x in 0 until width) {
                 val forward = motionAt(motionField, x.toFloat(), y.toFloat())
-                val forwardX = Float.fromBits((forward shr 32).toInt())
-                val forwardY = Float.fromBits(forward.toInt())
 
                 // The forward field is measured in first-frame coordinates.
                 // When available, the backward field is measured independently
                 // in second-frame coordinates and avoids assuming symmetric flow.
                 val backward = backwardMotionField?.let {
                     motionAt(it, x.toFloat(), y.toFloat())
-                }
-                val backwardX = backward?.let { Float.fromBits((it shr 32).toInt()) }
-                    ?: -forwardX
-                val backwardY = backward?.let { Float.fromBits(it.toInt()) }
-                    ?: -forwardY
+                } ?: MotionSample(
+                    dx = -forward.dx,
+                    dy = -forward.dy,
+                    confidence = forward.confidence
+                )
 
-                val firstX = x - progress * forwardX
-                val firstY = y - progress * forwardY
-                val secondX = x - (1f - progress) * backwardX
-                val secondY = y - (1f - progress) * backwardY
+                val firstX = x - progress * forward.dx
+                val firstY = y - progress * forward.dy
+                val secondX = x - (1f - progress) * backward.dx
+                val secondY = y - (1f - progress) * backward.dy
 
                 val firstSample = sampleBilinear(
                     first, width, height, firstX, firstY, widthLast, heightLast
@@ -95,7 +99,19 @@ internal object MotionCompensatedFrameInterpolator {
                 val secondSample = sampleBilinear(
                     second, width, height, secondX, secondY, widthLast, heightLast
                 )
-                output[y * width + x] = blend(firstSample, secondSample, progress)
+
+                // A source with a more reliable motion path should contribute
+                // more strongly at this pixel. If neither direction is trusted,
+                // retain the stable unconditioned temporal cross-fade.
+                val firstWeight = (1f - progress) * forward.confidence
+                val secondWeight = progress * backward.confidence
+                val totalWeight = firstWeight + secondWeight
+                val blendAmount = if (totalWeight > MIN_CONFIDENCE_WEIGHT) {
+                    secondWeight / totalWeight
+                } else {
+                    progress
+                }
+                output[y * width + x] = blend(firstSample, secondSample, blendAmount)
             }
         }
         return output
@@ -105,7 +121,7 @@ internal object MotionCompensatedFrameInterpolator {
         field: BlockMotionEstimator.MotionField,
         x: Float,
         y: Float
-    ): Long {
+    ): MotionSample {
         // Motion vectors are located at block centers; interpolate the grid so
         // adjacent blocks do not produce abrupt full-strength vector steps.
         val gridX = ((x - field.blockSize / 2f) / field.blockSize)
@@ -150,7 +166,7 @@ internal object MotionCompensatedFrameInterpolator {
             topRight.refinedDy * topRightWeight +
             bottomLeft.refinedDy * bottomLeftWeight +
             bottomRight.refinedDy * bottomRightWeight
-        return (dx.toRawBits().toLong() shl 32) or (dy.toRawBits().toLong() and 0xFFFFFFFFL)
+        return MotionSample(dx = dx, dy = dy, confidence = confidence)
     }
 
     private fun sampleBilinear(
@@ -201,6 +217,5 @@ internal object MotionCompensatedFrameInterpolator {
         return interpolatePixel(first, second, amount)
     }
 
-    private fun lerp(first: Float, second: Float, amount: Float): Float =
-        first + (second - first) * amount
+    private const val MIN_CONFIDENCE_WEIGHT = 0.0001f
 }
