@@ -48,6 +48,24 @@ internal object BlockMotionEstimator {
         height: Int,
         blockSize: Int = 8,
         searchRadius: Int = 4
+    ): MotionField = estimateWithPrediction(
+        first = first,
+        second = second,
+        width = width,
+        height = height,
+        blockSize = blockSize,
+        searchRadius = searchRadius,
+        predictionField = null
+    )
+
+    private fun estimateWithPrediction(
+        first: IntArray,
+        second: IntArray,
+        width: Int,
+        height: Int,
+        blockSize: Int,
+        searchRadius: Int,
+        predictionField: MotionField?
     ): MotionField {
         require(width > 0 && height > 0) { "Frame dimensions must be positive" }
         val pixelCount = width.toLong() * height.toLong()
@@ -79,10 +97,29 @@ internal object BlockMotionEstimator {
                 var secondBestSad = Long.MAX_VALUE
                 var bestMotionDistance = Long.MAX_VALUE
 
-                val minDx = maxOf(-searchRadius, -blockX)
-                val maxDx = minOf(searchRadius, width - blockX - blockWidth)
-                val minDy = maxOf(-searchRadius, -blockY)
-                val maxDy = minOf(searchRadius, height - blockY - blockHeight)
+                val allowedMinDx = -blockX
+                val allowedMaxDx = width - blockX - blockWidth
+                val allowedMinDy = -blockY
+                val allowedMaxDy = height - blockY - blockHeight
+                val blockCenterX = blockX + (blockWidth - 1) / 2f
+                val blockCenterY = blockY + (blockHeight - 1) / 2f
+                val prediction = predictionField?.let {
+                    sampleMotionPrediction(
+                        field = it,
+                        targetX = blockCenterX,
+                        targetY = blockCenterY,
+                        targetWidth = width,
+                        targetHeight = height
+                    )
+                }
+                val searchCenterDx = (prediction?.first?.roundToInt() ?: 0)
+                    .coerceIn(allowedMinDx, allowedMaxDx)
+                val searchCenterDy = (prediction?.second?.roundToInt() ?: 0)
+                    .coerceIn(allowedMinDy, allowedMaxDy)
+                val minDx = maxOf(allowedMinDx, searchCenterDx - searchRadius)
+                val maxDx = minOf(allowedMaxDx, searchCenterDx + searchRadius)
+                val minDy = maxOf(allowedMinDy, searchCenterDy - searchRadius)
+                val maxDy = minOf(allowedMaxDy, searchCenterDy + searchRadius)
 
                 for (dy in minDy..maxDy) {
                     for (dx in minDx..maxDx) {
@@ -180,6 +217,174 @@ internal object BlockMotionEstimator {
         )
     }
 
+
+    private data class PyramidFrame(
+        val pixels: IntArray,
+        val width: Int,
+        val height: Int
+    )
+
+    /**
+     * Estimates motion from coarse to fine, then applies forward/backward
+     * consistency. The coarsest level captures large displacement; each finer
+     * level scales that estimate and searches a small local window around it.
+     *
+     * This keeps the CPU cost bounded while extending the useful search range
+     * beyond a single fixed-resolution search window.
+     */
+    fun estimateMultiScaleBidirectional(
+        first: IntArray,
+        second: IntArray,
+        width: Int,
+        height: Int,
+        blockSize: Int = 8,
+        searchRadius: Int = 4,
+        pyramidLevels: Int = 4,
+        consistencySigma: Float = 1.5f
+    ): MotionField {
+        require(pyramidLevels in 1..5) {
+            "Pyramid levels must be between 1 and 5"
+        }
+        require(consistencySigma.isFinite() && consistencySigma > 0f) {
+            "Consistency sigma must be finite and positive"
+        }
+        require(width > 0 && height > 0) { "Frame dimensions must be positive" }
+        val pixelCount = width.toLong() * height.toLong()
+        require(pixelCount <= Int.MAX_VALUE &&
+            first.size.toLong() == pixelCount &&
+            second.size.toLong() == pixelCount
+        ) {
+            "Each frame must contain width × height pixels"
+        }
+        require(blockSize > 0) { "Block size must be positive" }
+        require(searchRadius >= 0) { "Search radius cannot be negative" }
+
+        val firstPyramid = buildPyramid(first, width, height, blockSize, pyramidLevels)
+        val secondPyramid = buildPyramid(second, width, height, blockSize, pyramidLevels)
+
+        val forward = estimatePyramid(
+            firstPyramid, secondPyramid, blockSize, searchRadius
+        )
+        val backward = estimatePyramid(
+            secondPyramid, firstPyramid, blockSize, searchRadius
+        )
+        return applyForwardBackwardConsistency(forward, backward, consistencySigma)
+    }
+
+    private fun estimatePyramid(
+        firstPyramid: List<PyramidFrame>,
+        secondPyramid: List<PyramidFrame>,
+        blockSize: Int,
+        searchRadius: Int
+    ): MotionField {
+        require(firstPyramid.size == secondPyramid.size) {
+            "Frame pyramids must contain matching levels"
+        }
+        var prediction: MotionField? = null
+        for (levelIndex in firstPyramid.lastIndex downTo 0) {
+            val firstLevel = firstPyramid[levelIndex]
+            val secondLevel = secondPyramid[levelIndex]
+            prediction = estimateWithPrediction(
+                first = firstLevel.pixels,
+                second = secondLevel.pixels,
+                width = firstLevel.width,
+                height = firstLevel.height,
+                blockSize = blockSize,
+                searchRadius = searchRadius,
+                predictionField = prediction
+            )
+        }
+        return prediction ?: throw IllegalStateException("Motion pyramid was empty")
+    }
+
+    private fun buildPyramid(
+        frame: IntArray,
+        width: Int,
+        height: Int,
+        blockSize: Int,
+        maxLevels: Int
+    ): List<PyramidFrame> {
+        val levels = ArrayList<PyramidFrame>(maxLevels)
+        levels += PyramidFrame(frame, width, height)
+        while (levels.size < maxLevels) {
+            val current = levels.last()
+            if (current.width <= blockSize * 2 || current.height <= blockSize * 2) {
+                break
+            }
+            levels += downsample(current)
+        }
+        return levels
+    }
+
+    /** A compact 2× box-filter pyramid level with odd edges preserved. */
+    private fun downsample(source: PyramidFrame): PyramidFrame {
+        val width = (source.width + 1) / 2
+        val height = (source.height + 1) / 2
+        val pixels = IntArray(width * height)
+        for (y in 0 until height) {
+            val sourceY = y * 2
+            val nextY = minOf(sourceY + 1, source.height - 1)
+            for (x in 0 until width) {
+                val sourceX = x * 2
+                val nextX = minOf(sourceX + 1, source.width - 1)
+                val p0 = source.pixels[sourceY * source.width + sourceX]
+                val p1 = source.pixels[sourceY * source.width + nextX]
+                val p2 = source.pixels[nextY * source.width + sourceX]
+                val p3 = source.pixels[nextY * source.width + nextX]
+                fun average(shift: Int): Int =
+                    (((p0 ushr shift) and 0xFF) +
+                        ((p1 ushr shift) and 0xFF) +
+                        ((p2 ushr shift) and 0xFF) +
+                        ((p3 ushr shift) and 0xFF) + 2) / 4
+                pixels[y * width + x] = (average(24) shl 24) or
+                    (average(16) shl 16) or
+                    (average(8) shl 8) or average(0)
+            }
+        }
+        return PyramidFrame(pixels, width, height)
+    }
+
+    /**
+     * Samples the coarser field at a fine-level block center and scales the
+     * displacement into the current level's pixel coordinates.
+     */
+    private fun sampleMotionPrediction(
+        field: MotionField,
+        targetX: Float,
+        targetY: Float,
+        targetWidth: Int,
+        targetHeight: Int
+    ): Pair<Float, Float> {
+        val fieldX = (targetX * field.frameWidth / targetWidth)
+            .coerceIn(0f, (field.frameWidth - 1).toFloat())
+        val fieldY = (targetY * field.frameHeight / targetHeight)
+            .coerceIn(0f, (field.frameHeight - 1).toFloat())
+        val gridX = ((fieldX - field.blockSize / 2f) / field.blockSize)
+            .coerceIn(0f, (field.columns - 1).toFloat())
+        val gridY = ((fieldY - field.blockSize / 2f) / field.blockSize)
+            .coerceIn(0f, (field.rows - 1).toFloat())
+        val left = kotlin.math.floor(gridX).toInt()
+        val top = kotlin.math.floor(gridY).toInt()
+        val right = minOf(left + 1, field.columns - 1)
+        val bottom = minOf(top + 1, field.rows - 1)
+        val horizontal = gridX - left
+        val vertical = gridY - top
+        val topLeft = field.vectors[top * field.columns + left]
+        val topRight = field.vectors[top * field.columns + right]
+        val bottomLeft = field.vectors[bottom * field.columns + left]
+        val bottomRight = field.vectors[bottom * field.columns + right]
+        fun interpolate(a: Float, b: Float, amount: Float): Float =
+            a + (b - a) * amount
+        val topDx = interpolate(topLeft.refinedDx, topRight.refinedDx, horizontal)
+        val bottomDx = interpolate(bottomLeft.refinedDx, bottomRight.refinedDx, horizontal)
+        val topDy = interpolate(topLeft.refinedDy, topRight.refinedDy, horizontal)
+        val bottomDy = interpolate(bottomLeft.refinedDy, bottomRight.refinedDy, horizontal)
+        val dx = interpolate(topDx, bottomDx, vertical) *
+            targetWidth.toFloat() / field.frameWidth.toFloat()
+        val dy = interpolate(topDy, bottomDy, vertical) *
+            targetHeight.toFloat() / field.frameHeight.toFloat()
+        return dx to dy
+    }
 
     /**
      * Estimates motion in both directions and reduces confidence where the two
