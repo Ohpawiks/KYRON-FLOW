@@ -67,7 +67,7 @@ internal object BlockMotionEstimator {
                 var bestDx = 0
                 var bestDy = 0
                 var bestSad = Long.MAX_VALUE
-                var bestMotionDistance = Int.MAX_VALUE
+                var bestMotionDistance = Long.MAX_VALUE
 
                 val minDx = maxOf(-searchRadius, -blockX)
                 val maxDx = minOf(searchRadius, width - blockX - blockWidth)
@@ -81,7 +81,7 @@ internal object BlockMotionEstimator {
                             blockX, blockY, blockWidth, blockHeight,
                             dx, dy
                         )
-                        val motionDistance = dx * dx + dy * dy
+                        val motionDistance = dx.toLong() * dx + dy.toLong() * dy
                         if (sad < bestSad ||
                             (sad == bestSad && motionDistance < bestMotionDistance)
                         ) {
