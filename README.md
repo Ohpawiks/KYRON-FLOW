@@ -28,7 +28,7 @@ Those processing features are intentionally shown as planned, not as working con
 - Gradle + Android Gradle Plugin
 
 ## Build
-Requirements: JDK 17, Android SDK 36, and Gradle 8.13.
+Requirements: JDK 17, Android SDK 37, and Gradle 9.3.1.
 
 Run gradle --no-daemon testDebugUnitTest assembleDebug from the repository root. The debug APK is generated at app/build/outputs/apk/debug/app-debug.apk.
 
