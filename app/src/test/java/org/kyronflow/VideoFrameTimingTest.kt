@@ -22,13 +22,13 @@ class VideoFrameTimingTest {
     }
 
     @Test
-    fun framePairUsesAdjacentNominalInterval() {
-        assertEquals(1_040L to 1_073L, VideoFrameTiming.framePair(1_040L, 10_000L, 33L))
+    fun framePairBracketsRequestedTimeOnNominalFrameBoundaries() {
+        assertEquals(1_023L to 1_056L, VideoFrameTiming.framePair(1_040L, 10_000L, 33L))
     }
 
     @Test
     fun framePairClampsAtEndOfKnownDuration() {
-        assertEquals(967L to 1_000L, VideoFrameTiming.framePair(990L, 1_000L, 33L))
+        assertEquals(990L to 1_000L, VideoFrameTiming.framePair(990L, 1_000L, 33L))
     }
 
     @Test
@@ -40,8 +40,24 @@ class VideoFrameTimingTest {
     fun framePairClampsNegativeAndOverflowingRequests() {
         assertEquals(0L to 33L, VideoFrameTiming.framePair(-50L, null, 33L))
         val pair = VideoFrameTiming.framePair(Long.MAX_VALUE, null, 33L)
-        assertEquals(Long.MAX_VALUE / 1_000L - 33L, pair.first)
-        assertEquals(Long.MAX_VALUE / 1_000L, pair.second)
+        assertEquals((Long.MAX_VALUE / 1_000L / 33L) * 33L, pair.first)
+        assertEquals(pair.first + 33L, pair.second)
+    }
+
+    @Test
+    fun interpolationFractionTracksRequestedPositionBetweenFrames() {
+        assertEquals(
+            0.5f,
+            VideoFrameTiming.interpolationFraction(1_040L, 1_023L, 1_057L),
+            0.0001f
+        )
+        assertEquals(0f, VideoFrameTiming.interpolationFraction(10L, 10L, 20L), 0f)
+        assertEquals(1f, VideoFrameTiming.interpolationFraction(30L, 10L, 20L), 0f)
+    }
+
+    @Test
+    fun interpolationFractionHandlesDegeneratePair() {
+        assertEquals(0f, VideoFrameTiming.interpolationFraction(10L, 10L, 10L), 0f)
     }
 
     @Test(expected = IllegalArgumentException::class)
