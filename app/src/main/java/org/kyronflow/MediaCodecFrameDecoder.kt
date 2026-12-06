@@ -102,7 +102,13 @@ internal object MediaCodecFrameDecoder {
                 0
             }
 
+            val targetTimeUs = requestedTimeMs
+                .coerceAtLeast(0L)
+                .coerceAtMost(Long.MAX_VALUE / 1_000L) * 1_000L
             extractor.selectTrack(videoTrack)
+            // Start from the nearest preceding keyframe, not the beginning of
+            // the file, then decode forward until the requested PTS is bracketed.
+            extractor.seekTo(targetTimeUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
 
             val reader = ImageReader.newInstance(
                 width,
@@ -124,10 +130,6 @@ internal object MediaCodecFrameDecoder {
             decoder.configure(format, reader.surface, null, 0)
             decoder.start()
             codecStarted = true
-
-            val targetTimeUs = requestedTimeMs
-                .coerceAtLeast(0L)
-                .coerceAtMost(Long.MAX_VALUE / 1_000L) * 1_000L
 
             val inputInfo = MediaCodec.BufferInfo()
             var inputEnded = false
@@ -189,20 +191,23 @@ internal object MediaCodecFrameDecoder {
                                 image.close()
                             }
 
+                            val currentFrame = DecodedFrame(bitmap, presentationTimeUs)
+                            val previousLatest = latestFrame
                             if (presentationTimeUs < 0L ||
-                                (latestFrame != null &&
-                                    presentationTimeUs <= latestFrame.presentationTimeUs)
+                                (previousLatest != null &&
+                                    presentationTimeUs <= previousLatest.presentationTimeUs)
                             ) {
                                 bitmap.recycle()
                             } else {
                                 previousFrame?.bitmap?.recycle()
-                                previousFrame = latestFrame
-                                latestFrame = DecodedFrame(bitmap, presentationTimeUs)
+                                previousFrame = previousLatest
+                                latestFrame = currentFrame
 
-                                if (previousFrame != null &&
-                                    latestFrame.presentationTimeUs >= targetTimeUs
+                                val frameBeforeTarget = previousFrame
+                                if (frameBeforeTarget != null &&
+                                    currentFrame.presentationTimeUs >= targetTimeUs
                                 ) {
-                                    val result = DecodedPair(previousFrame, latestFrame)
+                                    val result = DecodedPair(frameBeforeTarget, currentFrame)
                                     previousFrame = null
                                     latestFrame = null
                                     return@withContext result
