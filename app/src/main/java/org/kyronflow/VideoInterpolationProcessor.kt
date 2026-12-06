@@ -1,0 +1,186 @@
+package org.kyronflow
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.os.Build
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.min
+
+/**
+ * Android adapter that samples two nearby decoded video frames and runs the
+ * in-app motion-estimation/interpolation pipeline.
+ *
+ * MediaMetadataRetriever is used for this first functional preview path. It is
+ * convenient, but it is not the final high-throughput sequential decoder; the
+ * export pipeline should move to MediaExtractor/MediaCodec.
+ */
+internal object VideoInterpolationProcessor {
+
+    data class Result(
+        val bitmap: Bitmap,
+        val firstFrameTimeMs: Long,
+        val secondFrameTimeMs: Long,
+        val processingWidth: Int,
+        val processingHeight: Int
+    )
+
+    suspend fun generateMidpoint(
+        context: Context,
+        uri: Uri,
+        requestedTimeMs: Long,
+        frameIntervalMs: Long = DEFAULT_FRAME_INTERVAL_MS,
+        maxDimension: Int = MAX_PROCESSING_DIMENSION
+    ): Result = withContext(Dispatchers.IO) {
+        require(frameIntervalMs > 0L) { "Frame interval must be positive" }
+        require(maxDimension in 64..1280) { "Processing dimension must be between 64 and 1280 pixels" }
+
+        val retriever = MediaMetadataRetriever()
+        var firstBitmap: Bitmap? = null
+        var secondBitmap: Bitmap? = null
+        try {
+            retriever.setDataSource(context, uri)
+
+            val durationMs = retriever.extractMetadata(
+                MediaMetadataRetriever.METADATA_KEY_DURATION
+            )?.toLongOrNull()?.coerceAtLeast(0L)
+            val requestedStart = requestedTimeMs.coerceAtLeast(0L)
+            val firstTimeMs = if (durationMs != null && durationMs > 0L) {
+                requestedStart.coerceAtMost((durationMs - frameIntervalMs).coerceAtLeast(0L))
+            } else {
+                requestedStart
+            }
+            val secondTimeMs = if (durationMs != null && durationMs > 0L) {
+                (firstTimeMs + frameIntervalMs).coerceAtMost(durationMs)
+            } else {
+                firstTimeMs + frameIntervalMs
+            }
+
+            val metadataWidth = retriever.extractMetadata(
+                MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH
+            )?.toIntOrNull()?.coerceAtLeast(1) ?: maxDimension
+            val metadataHeight = retriever.extractMetadata(
+                MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT
+            )?.toIntOrNull()?.coerceAtLeast(1) ?: maxDimension
+            val rotation = retriever.extractMetadata(
+                MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION
+            )?.toIntOrNull() ?: 0
+            val rotated = rotation == 90 || rotation == 270
+            val sourceWidth = if (rotated) metadataHeight else metadataWidth
+            val sourceHeight = if (rotated) metadataWidth else metadataHeight
+            val scale = min(
+                1f,
+                maxDimension.toFloat() / maxOf(sourceWidth, sourceHeight).toFloat()
+            )
+            val targetWidth = (sourceWidth * scale).toInt().coerceAtLeast(1)
+            val targetHeight = (sourceHeight * scale).toInt().coerceAtLeast(1)
+
+            firstBitmap = decodeFrame(
+                retriever,
+                firstTimeMs * 1_000L,
+                targetWidth,
+                targetHeight,
+                maxDimension
+            )
+            secondBitmap = decodeFrame(
+                retriever,
+                secondTimeMs * 1_000L,
+                targetWidth,
+                targetHeight,
+                maxDimension
+            )
+
+            require(firstBitmap.width == secondBitmap.width &&
+                firstBitmap.height == secondBitmap.height
+            ) {
+                "The video decoder returned frames with different dimensions"
+            }
+
+            val width = firstBitmap.width
+            val height = firstBitmap.height
+            val pixelCount = width * height
+            val firstPixels = IntArray(pixelCount)
+            val secondPixels = IntArray(pixelCount)
+            firstBitmap.getPixels(firstPixels, 0, width, 0, 0, width, height)
+            secondBitmap.getPixels(secondPixels, 0, width, 0, 0, width, height)
+
+            val motion = BlockMotionEstimator.estimate(
+                first = firstPixels,
+                second = secondPixels,
+                width = width,
+                height = height,
+                blockSize = DEFAULT_BLOCK_SIZE,
+                searchRadius = DEFAULT_SEARCH_RADIUS
+            )
+            val interpolatedPixels = MotionCompensatedFrameInterpolator.interpolate(
+                first = firstPixels,
+                second = secondPixels,
+                motionField = motion,
+                timestamp = 0.5f
+            )
+
+            val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            output.setPixels(interpolatedPixels, 0, width, 0, 0, width, height)
+
+            Result(
+                bitmap = output,
+                firstFrameTimeMs = firstTimeMs,
+                secondFrameTimeMs = secondTimeMs,
+                processingWidth = width,
+                processingHeight = height
+            )
+        } finally {
+            firstBitmap?.recycle()
+            secondBitmap?.recycle()
+            retriever.release()
+        }
+    }
+
+    private fun decodeFrame(
+        retriever: MediaMetadataRetriever,
+        timeUs: Long,
+        targetWidth: Int,
+        targetHeight: Int,
+        maxDimension: Int
+    ): Bitmap {
+        val decoded = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            retriever.getScaledFrameAtTime(
+                timeUs,
+                MediaMetadataRetriever.OPTION_CLOSEST,
+                targetWidth,
+                targetHeight
+            )
+        } else {
+            retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)
+        } ?: throw IllegalStateException("Could not decode a video frame")
+
+        val scale = min(
+            1f,
+            maxDimension.toFloat() / maxOf(decoded.width, decoded.height).toFloat()
+        )
+        val scaledWidth = (decoded.width * scale).toInt().coerceAtLeast(1)
+        val scaledHeight = (decoded.height * scale).toInt().coerceAtLeast(1)
+        val needsArgbCopy = decoded.config != Bitmap.Config.ARGB_8888
+
+        if (scaledWidth == decoded.width && scaledHeight == decoded.height && !needsArgbCopy) {
+            return decoded
+        }
+
+        val scaled = Bitmap.createScaledBitmap(decoded, scaledWidth, scaledHeight, true)
+        val argb = if (scaled.config == Bitmap.Config.ARGB_8888) {
+            scaled
+        } else {
+            scaled.copy(Bitmap.Config.ARGB_8888, false)
+        }
+        if (argb !== scaled) scaled.recycle()
+        if (decoded !== scaled) decoded.recycle()
+        return argb
+    }
+
+    private const val DEFAULT_FRAME_INTERVAL_MS = 33L
+    private const val MAX_PROCESSING_DIMENSION = 480
+    private const val DEFAULT_BLOCK_SIZE = 8
+    private const val DEFAULT_SEARCH_RADIUS = 4
+}
